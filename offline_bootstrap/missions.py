@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .battle import Encounter, Outcome, Stats
+from .catalog import COIL
 
 BEACON_ALIGNED = "local_beacon_aligned"
 SYMBOLS = ("Dawn", "Noon", "Dusk")
@@ -25,6 +26,7 @@ class Mission:
     prerequisite: Mission | None = None
     puzzle_flag: str | None = None
     daily: bool = False
+    materials: tuple[tuple[str, int], ...] = ()
 
 
 BEACON = Mission(
@@ -36,7 +38,7 @@ BEACON = Mission(
         Encounter("local_beacon_wave_1", "Beacon · Wave 1", "Paper Sentry", Stats(17, 3, 3, 7), 0, 0),
         Encounter("local_beacon_wave_2", "Beacon · Wave 2", "Tin Sentry", Stats(24, 6, 4, 8), 0, 0),
     ),
-    15, 12, puzzle_flag=BEACON_ALIGNED,
+    15, 12, puzzle_flag=BEACON_ALIGNED, materials=((COIL, 2),),
 )
 PATROL = Mission(
     "local_patrol", "Lower Walk Patrol", "Daily",
@@ -46,7 +48,7 @@ PATROL = Mission(
         Encounter("local_patrol_wave_1", "Lower Walk · Patrol", "Clockwork Stray",
                   Stats(30, 6, 4, 8), 0, 0),
     ),
-    8, 6, required_level=2, prerequisite=BEACON, daily=True,
+    8, 6, required_level=2, prerequisite=BEACON, daily=True, materials=((COIL, 1),),
 )
 MISSIONS = (BEACON, PATROL)
 

@@ -9,6 +9,7 @@ import re
 import sqlite3
 
 from .battle import Battle, TRAINING
+from .catalog import ITEMS, RECIPES, TECHNIQUES
 from .missions import MissionRun
 from .progression import (
     ATTRIBUTES, DIVISIONS, POINTS_PER_LEVEL, STUDIES, UPGRADE_COSTS,
@@ -226,6 +227,158 @@ class SaveStore:
         ).fetchone()
         return row[0] if row else 0
 
+    def inventory(self, character_id):
+        return dict(self.connection.execute(
+            "SELECT item_id, quantity FROM character_items WHERE character_id = ?", (character_id,)
+        ))
+
+    def equipment(self, character_id):
+        return dict(self.connection.execute(
+            "SELECT slot_id, item_id FROM character_equipment WHERE character_id = ?", (character_id,)
+        ))
+
+    def learned(self, character_id):
+        return {row[0] for row in self.connection.execute(
+            "SELECT skill_id FROM character_skills WHERE character_id = ?", (character_id,)
+        )}
+
+    def loadout(self, character_id):
+        return dict(self.connection.execute(
+            "SELECT slot, skill_id FROM character_skill_slots WHERE character_id = ? ORDER BY slot",
+            (character_id,),
+        ))
+
+    def learn_technique(self, profile_id, character_id, identifier):
+        technique = TECHNIQUES.get(identifier)
+        if technique is None or technique.price == 0:
+            raise SaveError("Select a technique taught at the Academy.")
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            character = self.character(profile_id, character_id)
+            if character.level < technique.level or not has_rank(character.rank_id, technique.rank):
+                raise SaveError(f"Requires level {technique.level} and {technique.rank.title()}.")
+            if identifier in self.learned(character_id):
+                raise SaveError("This technique is already learned.")
+            self.charge_gold(character_id, technique.price)
+            self.connection.execute("INSERT INTO character_skills VALUES (?, ?)", (character_id, identifier))
+
+    def set_skill_slot(self, profile_id, character_id, slot, identifier):
+        if type(slot) is not int or not 1 <= slot <= 8:
+            raise SaveError("Select a skill slot from 1 to 8.")
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.character(profile_id, character_id)
+            if identifier is None:
+                self.connection.execute(
+                    "DELETE FROM character_skill_slots WHERE character_id = ? AND slot = ?", (character_id, slot)
+                )
+                return
+            technique = TECHNIQUES.get(identifier)
+            if technique is None or not technique.price or identifier not in self.learned(character_id):
+                raise SaveError("Learn that technique before equipping it.")
+            slots = self.loadout(character_id)
+            if identifier in slots.values() and slots.get(slot) != identifier:
+                raise SaveError("Clear this technique's current slot before moving it.")
+            self.connection.execute(
+                """INSERT INTO character_skill_slots VALUES (?, ?, ?)
+                   ON CONFLICT (character_id, slot) DO UPDATE SET skill_id = excluded.skill_id""",
+                (character_id, slot, identifier),
+            )
+
+    def buy_item(self, profile_id, character_id, identifier):
+        item = ITEMS.get(identifier)
+        if item is None or not item.buy:
+            raise SaveError("This item is unavailable in the shop.")
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.character(profile_id, character_id)
+            self.charge_gold(character_id, item.buy)
+            self.add_item(character_id, identifier, 1)
+
+    def sell_item(self, profile_id, character_id, identifier):
+        item = ITEMS.get(identifier)
+        if item is None or not item.sell:
+            raise SaveError("This item cannot be sold.")
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.character(profile_id, character_id)
+            if self.equipment(character_id).get(item.slot) == identifier:
+                raise SaveError("Unequip this item before selling it.")
+            self.take_item(character_id, identifier)
+            self.add_gold(character_id, item.sell)
+
+    def set_equipment(self, profile_id, character_id, identifier, equipped):
+        item = ITEMS.get(identifier)
+        if item is None or item.slot is None:
+            raise SaveError("Select a piece of equipment.")
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.character(profile_id, character_id)
+            if equipped:
+                if identifier not in self.inventory(character_id):
+                    raise SaveError("This item is not in your inventory.")
+                self.connection.execute(
+                    """INSERT INTO character_equipment VALUES (?, ?, ?)
+                       ON CONFLICT (character_id, slot_id) DO UPDATE SET item_id = excluded.item_id""",
+                    (character_id, item.slot, identifier),
+                )
+            else:
+                self.connection.execute(
+                    "DELETE FROM character_equipment WHERE character_id = ? AND item_id = ?",
+                    (character_id, identifier),
+                )
+
+    def craft_item(self, profile_id, character_id, identifier):
+        recipe = RECIPES.get(identifier)
+        if recipe is None:
+            raise SaveError("Select a crafting recipe.")
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.character(profile_id, character_id)
+            self.charge_gold(character_id, recipe.gold)
+            for material, quantity in recipe.materials:
+                self.take_item(character_id, material, quantity)
+            self.add_item(character_id, identifier, 1)
+
+    def consume_item(self, profile_id, character_id, identifier):
+        item = ITEMS.get(identifier)
+        if item is None or not item.consumable:
+            raise SaveError("Select a consumable.")
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.character(profile_id, character_id)
+            self.take_item(character_id, identifier)
+
+    def charge_gold(self, character_id, cost):
+        debit = self.connection.execute(
+            """UPDATE character_currencies SET amount = amount - ?
+               WHERE character_id = ? AND currency_id = 'gold' AND amount >= ?""",
+            (cost, character_id, cost),
+        )
+        if debit.rowcount != 1:
+            raise SaveError("There is insufficient gold.")
+
+    def add_item(self, character_id, identifier, quantity):
+        self.connection.execute(
+            """INSERT INTO character_items VALUES (?, ?, ?)
+               ON CONFLICT (character_id, item_id) DO UPDATE SET quantity = quantity + excluded.quantity""",
+            (character_id, identifier, quantity),
+        )
+
+    def take_item(self, character_id, identifier, quantity=1):
+        count = self.inventory(character_id).get(identifier, 0)
+        if count < quantity:
+            raise SaveError(f"Requires {quantity} × {ITEMS[identifier].name}.")
+        if count == quantity:
+            self.connection.execute(
+                "DELETE FROM character_items WHERE character_id = ? AND item_id = ?", (character_id, identifier)
+            )
+        else:
+            self.connection.execute(
+                "UPDATE character_items SET quantity = quantity - ? WHERE character_id = ? AND item_id = ?",
+                (quantity, character_id, identifier),
+            )
+
     @staticmethod
     def check_encounter(character, encounter):
         if character.tutorial_step == ORIENTATION:
@@ -243,6 +396,9 @@ class SaveStore:
             attributes = self.battle_attributes(profile_id, character_id)
             division = self.division(character_id)
             studies = self.study_levels(character_id)
+            equipped = self.equipment(character_id)
+            loadout = self.loadout(character_id)
+            inventory = self.inventory(character_id)
 
         if division in DIVISIONS:
             attribute, bonus = DIVISIONS[division]
@@ -250,7 +406,25 @@ class SaveStore:
         for study_id, level in studies.items():
             attribute = STUDIES[study_id].attribute
             attributes[attribute] = attributes.get(attribute, 0) + level
-        return Battle(character.name, character.level, attributes, encounter, carry)
+        for slot, identifier in equipped.items():
+            item = ITEMS.get(identifier)
+            if item and item.slot == slot and item.bonus:
+                attribute, bonus = item.bonus
+                attributes[attribute] = attributes.get(attribute, 0) + bonus
+
+        skills = tuple(identifier for identifier in loadout.values() if (
+            identifier in TECHNIQUES and TECHNIQUES[identifier].price
+        ))
+        consumables = {
+            identifier: inventory[identifier]
+            for identifier, item in ITEMS.items()
+            if item.consumable and identifier in inventory
+        }
+        return Battle(
+            character.name, character.level, attributes, encounter, carry, skills=skills,
+            consumables=consumables,
+            consume_item=lambda identifier: self.consume_item(profile_id, character_id, identifier),
+        )
 
     def mission_progress(self, character_id, identifier):
         return self.connection.execute(
@@ -335,6 +509,8 @@ class SaveStore:
                 raise SaveError("Align the beacon before claiming the mission reward.")
             self.record_mission_progress(character_id, mission.identifier, now)
             self.grant_rewards(character, mission.xp, mission.gold)
+            for identifier, quantity in mission.materials:
+                self.add_item(character_id, identifier, quantity)
         return True
 
     def spend_attribute(self, profile_id, character_id, attribute):
@@ -433,10 +609,13 @@ class SaveStore:
                    free_attribute_points = free_attribute_points + ? WHERE character_id = ?""",
             (xp, level, promoted_rank or character.rank_id, earned_points, character.character_id),
         )
+        self.add_gold(character.character_id, gold)
+
+    def add_gold(self, character_id, gold):
         self.connection.execute(
             """INSERT INTO character_currencies (character_id, currency_id, amount)
                VALUES (?, 'gold', ?)
                ON CONFLICT (character_id, currency_id) DO UPDATE
                  SET amount = character_currencies.amount + excluded.amount""",
-            (character.character_id, gold),
+            (character_id, gold),
         )

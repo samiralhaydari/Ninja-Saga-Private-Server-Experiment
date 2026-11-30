@@ -44,8 +44,8 @@ class BattleWindow(tk.Toplevel):
         controls = ttk.Frame(body)
         controls.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         self.buttons = {}
-        for index, action in enumerate(Action):
-            button = ttk.Button(controls, text=action.value, command=lambda action=action: self.act(action))
+        for index, action in enumerate(battle.action_labels()):
+            button = ttk.Button(controls, command=lambda action=action: self.act(action))
             button.grid(row=index // 3, column=index % 3, sticky="ew", padx=(0, 4), pady=(0, 4))
             controls.columnconfigure(index % 3, weight=1)
             self.buttons[action] = button
@@ -80,13 +80,13 @@ class BattleWindow(tk.Toplevel):
         self.log_offset = len(self.battle.log)
         self.log.configure(state="disabled")
         self.log.see(tk.END)
-        for action, button in self.buttons.items():
-            button.configure(state="normal" if self.battle.can_use(action) else "disabled")
+        for action, label in self.battle.action_labels().items():
+            self.buttons[action].configure(text=label, state="normal" if self.battle.can_use(action) else "disabled")
 
     def act(self, action):
         try:
             self.battle.act(action)
-        except BattleError as error:
+        except (BattleError, SaveError, sqlite3.Error) as error:
             self.result.configure(text=str(error))
             return
         self.refresh()
@@ -96,6 +96,8 @@ class BattleWindow(tk.Toplevel):
         elif outcome:
             self.result.configure(text=f"{outcome.value}.")
             self.back.focus_set()
+        else:
+            self.result.configure(text="Your turn.")
 
     def save_result(self):
         try:

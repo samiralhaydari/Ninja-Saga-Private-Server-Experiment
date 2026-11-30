@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from .battle_window import BattleWindow
+from .catalog import ITEMS
 from .missions import MISSIONS, SYMBOLS, MissionError
 from .store import SaveError
 
@@ -57,7 +58,7 @@ class MissionRoom(tk.Toplevel):
             self.start_button.configure(state="disabled")
             return
         self.briefing.configure(text=mission.briefing if mission else "")
-        self.status.configure(text=reason or f"Reward · {mission.xp} XP and {mission.gold} gold.")
+        self.status.configure(text=reason or f"Reward · {self.reward_text(mission)}.")
         self.start_button.configure(state="disabled" if reason else "normal")
 
     def start(self):
@@ -75,6 +76,13 @@ class MissionRoom(tk.Toplevel):
     def close(self):
         self.destroy()
         self.on_close()
+
+    @staticmethod
+    def reward_text(mission):
+        materials = "".join(
+            f" · {quantity} × {ITEMS[identifier].name}" for identifier, quantity in mission.materials
+        )
+        return f"{mission.xp} XP and {mission.gold} gold{materials}"
 
 
 TILE_SIZE = 42
@@ -215,7 +223,7 @@ class MissionScene(tk.Toplevel):
                 return "Wave cleared. Continue from the encounter tile."
             if not awarded:
                 return "Mission complete. This clear was already recorded."
-            return f"Mission complete. Saved {run.mission.xp} XP and {run.mission.gold} gold."
+            return f"Mission complete. Saved {room.reward_text(run.mission)}."
 
         def return_to_scene():
             if run.battle is not None:

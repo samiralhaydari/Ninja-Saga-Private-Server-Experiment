@@ -11,6 +11,7 @@ from tkinter import ttk
 
 from .battle import TRAINING
 from .battle_window import BattleWindow
+from .gear_window import GearWindow
 from .mission_window import MissionRoom
 from .progression_window import ProgressionWindow
 from .store import ORIENTATION, READY, SaveError, SaveStore
@@ -59,7 +60,9 @@ class BootstrapWindow(ttk.Frame):
         self.progression_button = ttk.Button(actions, text="Progression", command=self.open_progression)
         self.progression_button.pack(side="left", padx=(0, 6))
         self.mission_button = ttk.Button(actions, text="Mission Room", command=self.open_missions)
-        self.mission_button.pack(side="left")
+        self.mission_button.pack(side="left", padx=(0, 6))
+        self.gear_button = ttk.Button(actions, text="Academy and Gear", command=self.open_gear)
+        self.gear_button.pack(side="left")
 
         self.status = ttk.Label(self, wraplength=510)
         self.status.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
@@ -139,6 +142,7 @@ class BootstrapWindow(ttk.Frame):
         self.training_button.configure(state="normal" if character and not pending else "disabled")
         self.progression_button.configure(state="normal" if character and not pending else "disabled")
         self.mission_button.configure(state="normal" if character and not pending else "disabled")
+        self.gear_button.configure(state="normal" if character and not pending else "disabled")
 
     def run_action(self, action, success=""):
         try:
@@ -223,6 +227,19 @@ class BootstrapWindow(ttk.Frame):
             self.run_action(lambda: self.refresh_characters(character.character_id))
 
         self.run_action(lambda: MissionRoom(
+            self, self.store, profile.profile_id, character.character_id, refresh
+        ))
+
+    def open_gear(self):
+        profile = self.selected(self.profile_list, self.profile_rows)
+        character = self.selected(self.character_list, self.character_rows)
+        if profile is None or character is None or character.tutorial_step == ORIENTATION:
+            return
+
+        def refresh():
+            self.run_action(lambda: self.refresh_characters(character.character_id))
+
+        self.run_action(lambda: GearWindow(
             self, self.store, profile.profile_id, character.character_id, refresh
         ))
 
