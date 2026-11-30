@@ -5,13 +5,13 @@ import tkinter as tk
 from tkinter import ttk
 
 from .battle_window import BattleWindow
-from .catalog import ITEMS
 from .missions import MISSIONS, SYMBOLS, MissionError
 from .store import SaveError
+from .world import describe_goods
 
 
 class MissionRoom(tk.Toplevel):
-    def __init__(self, parent, store, profile_id, character_id, on_close):
+    def __init__(self, parent, store, profile_id, character_id, on_close, *, initial=None):
         super().__init__(parent)
         self.store = store
         self.profile_id = profile_id
@@ -28,7 +28,7 @@ class MissionRoom(tk.Toplevel):
         self.catalog.pack(fill="x")
         for mission in MISSIONS:
             self.catalog.insert(tk.END, f"{mission.category} · {mission.title}")
-        self.catalog.selection_set(0)
+        self.catalog.selection_set(MISSIONS.index(initial) if initial else 0)
         self.catalog.bind("<<ListboxSelect>>", lambda _event: self.refresh())
         self.briefing = ttk.Label(body, wraplength=440, justify="left")
         self.briefing.pack(anchor="w", pady=(10, 0))
@@ -79,10 +79,8 @@ class MissionRoom(tk.Toplevel):
 
     @staticmethod
     def reward_text(mission):
-        materials = "".join(
-            f" · {quantity} × {ITEMS[identifier].name}" for identifier, quantity in mission.materials
-        )
-        return f"{mission.xp} XP and {mission.gold} gold{materials}"
+        goods = describe_goods(mission.currencies, mission.materials)
+        return " · ".join([f"{mission.xp} XP and {mission.gold} gold", *goods])
 
 
 TILE_SIZE = 42

@@ -23,6 +23,7 @@ Choose **Progression** to spend attribute points, start a rank trial, or manage 
 Choose **Mission Room** for [story and daily missions](local-missions.md).
 Choose **Academy and Gear** to learn techniques, set skill slots, equip gear, trade items, or craft. See the [equipment guide](local-equipment.md).
 Choose **Companions** to adopt a companion, learn support moves, or train at the [Villa](local-companions.md).
+Choose **Alder Reach** for [village buildings, travel, and Town Hall rewards](local-world.md).
 
 The default save is `Offline Character Workspace/save.sqlite3` under the operating system's local application-data directory. Use `--save <path>` to open a specific database or test with a fresh one. The launcher reads the manifest locally before opening a save. A populated database with unsupported metadata or a mismatched catalog revision is rejected and preserved.
 

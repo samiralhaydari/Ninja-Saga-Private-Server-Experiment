@@ -15,11 +15,12 @@ from .companions import (
     MOVES, SPECIES, Pet, Support, XP_THRESHOLDS as PET_XP_THRESHOLDS,
     level_for_xp as pet_level_for_xp, rank_cap, villa_price,
 )
-from .missions import MissionRun
+from .missions import PATROL, MissionRun
 from .progression import (
     ATTRIBUTES, DIVISIONS, POINTS_PER_LEVEL, STUDIES, UPGRADE_COSTS,
     XP_THRESHOLDS, has_rank, level_for_xp,
 )
+from .world import CURRENCIES, DAILY_TASK_ID, DAILY_TASK_REWARD, EXCHANGES, SCRATCH_TICKETS, scratch_reward
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 SCHEMA_VERSION = 2
@@ -255,11 +256,13 @@ class SaveStore:
         }
 
     def gold(self, character_id):
-        row = self.connection.execute(
-            "SELECT amount FROM character_currencies WHERE character_id = ? AND currency_id = 'gold'",
+        return self.wallet(character_id).get("gold", 0)
+
+    def wallet(self, character_id):
+        return dict(self.connection.execute(
+            "SELECT currency_id, amount FROM character_currencies WHERE character_id = ?",
             (character_id,),
-        ).fetchone()
-        return row[0] if row else 0
+        ))
 
     def inventory(self, character_id):
         return dict(self.connection.execute(
@@ -484,13 +487,16 @@ class SaveStore:
             self.take_item(character_id, identifier)
 
     def charge_gold(self, character_id, cost):
+        self.charge_currency(character_id, "gold", cost)
+
+    def charge_currency(self, character_id, currency, cost):
         debit = self.connection.execute(
             """UPDATE character_currencies SET amount = amount - ?
-               WHERE character_id = ? AND currency_id = 'gold' AND amount >= ?""",
-            (cost, character_id, cost),
+               WHERE character_id = ? AND currency_id = ? AND amount >= ?""",
+            (cost, character_id, currency, cost),
         )
         if debit.rowcount != 1:
-            raise SaveError("There is insufficient gold.")
+            raise SaveError(f"There is insufficient {CURRENCIES[currency]}.")
 
     def add_item(self, character_id, identifier, quantity):
         self.connection.execute(
@@ -581,6 +587,73 @@ class SaveStore:
         row = self.mission_progress(character_id, identifier)
         return row is not None and row[0] > 0
 
+    def completion_day(self, character_id, identifier):
+        row = self.mission_progress(character_id, identifier)
+        if row and row[0] > 0 and row[1]:
+            return datetime.fromisoformat(row[1]).astimezone(timezone.utc).date()
+        return None
+
+    def daily_task_status(self, character_id, today):
+        claimed = self.completion_day(character_id, DAILY_TASK_ID)
+        if claimed and claimed >= today:
+            return "Daily task reward already claimed."
+        if self.completion_day(character_id, PATROL.identifier) != today:
+            return "Clear Lower Walk Patrol today to claim the daily task."
+        return None
+
+    def scratch_receipt(self, character_id, today):
+        last_draw = None
+        for choice, identifier in enumerate(SCRATCH_TICKETS):
+            completed = self.completion_day(character_id, identifier)
+            if completed and completed >= today and (last_draw is None or completed > last_draw[0]):
+                last_draw = completed, choice
+        if last_draw is None:
+            return None
+        day, choice = last_draw
+        return choice, scratch_reward(day, character_id, choice)
+
+    def claim_daily_task(self, profile_id, character_id):
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.require_village_access(profile_id, character_id)
+            now = datetime.now(timezone.utc)
+            reason = self.daily_task_status(character_id, now.date())
+            if reason:
+                raise SaveError(reason)
+            self.record_mission_progress(character_id, DAILY_TASK_ID, now)
+            self.grant_goods(character_id, DAILY_TASK_REWARD.currencies, DAILY_TASK_REWARD.items)
+        return DAILY_TASK_REWARD
+
+    def claim_scratch(self, profile_id, character_id, choice):
+        if type(choice) is not int or not 0 <= choice < len(SCRATCH_TICKETS):
+            raise SaveError("Select a scratch ticket.")
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.require_village_access(profile_id, character_id)
+            now = datetime.now(timezone.utc)
+            if self.scratch_receipt(character_id, now.date()):
+                raise SaveError("A scratch reward has already been claimed today.")
+            reward = scratch_reward(now.date(), character_id, choice)
+            self.record_mission_progress(character_id, SCRATCH_TICKETS[choice], now)
+            self.grant_goods(character_id, reward.currencies, reward.items)
+        return reward
+
+    def exchange_supplies(self, profile_id, character_id, identifier):
+        exchange = EXCHANGES.get(identifier)
+        if exchange is None:
+            raise SaveError("Select a supply exchange.")
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.require_village_access(profile_id, character_id)
+            self.charge_currency(character_id, exchange.currency, exchange.price)
+            self.grant_goods(character_id, exchange.reward.currencies, exchange.reward.items)
+
+    def require_village_access(self, profile_id, character_id):
+        character = self.character(profile_id, character_id)
+        if character.tutorial_step == ORIENTATION:
+            raise SaveError("Finish orientation to enter Alder Reach.")
+        return character
+
     def mission_limit_reached(self, character_id, mission, now):
         row = self.mission_progress(character_id, mission.identifier)
         if not row or row[0] == 0:
@@ -600,7 +673,9 @@ class SaveStore:
         if prerequisite and not self.mission_completed(character.character_id, prerequisite.identifier):
             return f"Complete {prerequisite.title} first."
         if self.mission_limit_reached(character.character_id, mission, now):
-            return "Daily clear recorded. Resets at 00:00 UTC." if mission.daily else "Story complete."
+            if mission.daily:
+                return "Daily clear recorded. Resets at 00:00 UTC."
+            return f"{mission.category} complete."
         return None
 
     def start_mission(self, profile_id, character_id, mission):
@@ -653,8 +728,7 @@ class SaveStore:
                 raise SaveError("Align the beacon before claiming the mission reward.")
             self.record_mission_progress(character_id, mission.identifier, now)
             self.grant_rewards(character, mission.xp, mission.gold, support=run.battle.support)
-            for identifier, quantity in mission.materials:
-                self.add_item(character_id, identifier, quantity)
+            self.grant_goods(character_id, mission.currencies, mission.materials)
         return True
 
     def spend_attribute(self, profile_id, character_id, attribute):
@@ -764,10 +838,19 @@ class SaveStore:
                     self.update_pet_progress(pet, pet.xp + gain, rank)
 
     def add_gold(self, character_id, gold):
+        self.add_currency(character_id, "gold", gold)
+
+    def add_currency(self, character_id, currency, amount):
         self.connection.execute(
             """INSERT INTO character_currencies (character_id, currency_id, amount)
-               VALUES (?, 'gold', ?)
+               VALUES (?, ?, ?)
                ON CONFLICT (character_id, currency_id) DO UPDATE
                  SET amount = character_currencies.amount + excluded.amount""",
-            (character_id, gold),
+            (character_id, currency, amount),
         )
+
+    def grant_goods(self, character_id, currencies, items):
+        for currency, amount in currencies:
+            self.add_currency(character_id, currency, amount)
+        for identifier, count in items:
+            self.add_item(character_id, identifier, count)

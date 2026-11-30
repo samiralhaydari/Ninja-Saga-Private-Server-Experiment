@@ -15,6 +15,7 @@ from .companion_window import CompanionWindow
 from .gear_window import GearWindow
 from .mission_window import MissionRoom
 from .progression_window import ProgressionWindow
+from .village_window import VillageWindow
 from .store import ORIENTATION, READY, SaveError, SaveStore
 
 
@@ -67,7 +68,9 @@ class BootstrapWindow(ttk.Frame):
         self.gear_button = ttk.Button(services, text="Academy and Gear", command=self.open_gear)
         self.gear_button.pack(side="left", padx=(0, 6))
         self.pet_button = ttk.Button(services, text="Companions", command=self.open_companions)
-        self.pet_button.pack(side="left")
+        self.pet_button.pack(side="left", padx=(0, 6))
+        self.village_button = ttk.Button(services, text="Alder Reach", command=self.open_village)
+        self.village_button.pack(side="left")
 
         self.status = ttk.Label(self, wraplength=510)
         self.status.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
@@ -149,6 +152,7 @@ class BootstrapWindow(ttk.Frame):
         self.mission_button.configure(state="normal" if character and not pending else "disabled")
         self.gear_button.configure(state="normal" if character and not pending else "disabled")
         self.pet_button.configure(state="normal" if character and not pending else "disabled")
+        self.village_button.configure(state="normal" if character and not pending else "disabled")
 
     def run_action(self, action, success=""):
         try:
@@ -191,7 +195,7 @@ class BootstrapWindow(ttk.Frame):
 
         self.run_action(finish, "Orientation progress saved.")
 
-    def open_training(self):
+    def open_training(self, *, parent=None, on_return=None):
         profile = self.selected(self.profile_list, self.profile_rows)
         character = self.selected(self.character_list, self.character_rows)
         if profile is None or character is None or character.tutorial_step == ORIENTATION:
@@ -208,7 +212,7 @@ class BootstrapWindow(ttk.Frame):
             def refresh():
                 self.run_action(lambda: self.refresh_characters(character.character_id))
 
-            BattleWindow(self, battle, save_win, refresh)
+            BattleWindow(parent or self, battle, save_win, on_return or refresh)
 
         self.run_action(launch)
 
@@ -262,6 +266,19 @@ class BootstrapWindow(ttk.Frame):
 
         self.run_action(lambda: CompanionWindow(
             self, self.store, profile.profile_id, character.character_id, refresh
+        ))
+
+    def open_village(self):
+        profile = self.selected(self.profile_list, self.profile_rows)
+        character = self.selected(self.character_list, self.character_rows)
+        if profile is None or character is None or character.tutorial_step == ORIENTATION:
+            return
+
+        def refresh():
+            self.run_action(lambda: self.refresh_characters(character.character_id))
+
+        self.run_action(lambda: VillageWindow(
+            self, self.store, profile.profile_id, character.character_id, refresh, self.open_training,
         ))
 
 

@@ -27,6 +27,8 @@ class Mission:
     puzzle_flag: str | None = None
     daily: bool = False
     materials: tuple[tuple[str, int], ...] = ()
+    currencies: tuple[tuple[str, int], ...] = ()
+    location: str = ""
 
 
 BEACON = Mission(
@@ -38,7 +40,7 @@ BEACON = Mission(
         Encounter("local_beacon_wave_1", "Beacon · Wave 1", "Paper Sentry", Stats(17, 3, 3, 7), 0, 0),
         Encounter("local_beacon_wave_2", "Beacon · Wave 2", "Tin Sentry", Stats(24, 6, 4, 8), 0, 0),
     ),
-    15, 12, puzzle_flag=BEACON_ALIGNED, materials=((COIL, 2),),
+    15, 12, puzzle_flag=BEACON_ALIGNED, materials=((COIL, 2),), location="Beacon Gate",
 )
 PATROL = Mission(
     "local_patrol", "Lower Walk Patrol", "Daily",
@@ -49,8 +51,36 @@ PATROL = Mission(
                   Stats(30, 6, 4, 8), 0, 0),
     ),
     8, 6, required_level=2, prerequisite=BEACON, daily=True, materials=((COIL, 1),),
+    location="Lower Walk",
 )
-MISSIONS = (BEACON, PATROL)
+SLUICE = Mission(
+    "local_sluice", "Sluiceway Survey", "Story",
+    "Surveyor — “The beacon picked out a blockage below the village. Follow the upper stones "
+    "to the waterwheel and clear the jammed survey drone.”",
+    ("#######", "#S....#", "#.###.#", "#...#E#", "#######"),
+    (Encounter("local_sluice_wave", "Sluiceway · Waterwheel", "Survey Drone", Stats(36, 6, 5, 8), 0, 0),),
+    22, 10, required_level=2, prerequisite=BEACON, materials=((COIL, 1),),
+    currencies=(("tp", 3),), location="Sluiceway",
+)
+TOWER = Mission(
+    "local_tower", "Restore the Bell Signal", "Story",
+    "Bellkeeper — “The waterwheel is turning again. Climb the winding steps and clear the "
+    "clockwork keeper so we can ring the evening signal.”",
+    ("#######", "#S#..E#", "#.#.###", "#...###", "#######"),
+    (Encounter("local_tower_wave", "Bell Tower · Signal", "Brass Keeper", Stats(47, 8, 6, 9), 0, 0),),
+    28, 14, required_level=3, prerequisite=SLUICE, currencies=(("ss", 3),),
+    location="Bell Tower",
+)
+RELAY = Mission(
+    "local_relay", "Festival Relay", "Event",
+    "Bellkeeper — “The signal is back. Take the garden path and finish a friendly trial "
+    "against our practice lantern.”",
+    ("#######", "#S....#", "###.#E#", "#...#.#", "#######"),
+    (Encounter("local_relay_wave", "Festival Garden · Trial", "Practice Lantern", Stats(43, 8, 6, 8), 0, 0),),
+    12, 18, required_level=3, prerequisite=TOWER, materials=((COIL, 1),),
+    currencies=(("tp", 1), ("ss", 1)), location="Festival Garden",
+)
+MISSIONS = (BEACON, PATROL, SLUICE, TOWER, RELAY)
 
 
 class MissionError(ValueError):
