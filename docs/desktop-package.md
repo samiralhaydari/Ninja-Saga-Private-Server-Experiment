@@ -16,3 +16,5 @@ python tools/build_desktop.py --output packages
 The script produces a Windows ZIP or Linux tarball under `packages/`. Use a build host compatible with the target architecture. On Linux, older target distributions can require building on an older compatible host. The game keeps saves in the same application-data directory as the source version. Use `--save <path>` to select another database.
 
 Linux x86-64 verification used the extracted executable with Internet sockets blocked. It exercised profile and character creation, orientation, combat, rewards, and relaunch. The Windows workflow builds and smoke-tests a native ZIP when the fork allows Actions.
+
+See the [offline validation report](offline-validation-report.md) for the Phase 11 packages and test coverage.
