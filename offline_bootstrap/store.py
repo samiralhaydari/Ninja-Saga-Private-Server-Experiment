@@ -167,6 +167,33 @@ class SaveStore:
         )
         return [Profile(*row) for row in rows]
 
+    def delete_profile(self, profile_id):
+        with self.connection:
+            deleted = self.connection.execute("DELETE FROM profiles WHERE profile_id = ?", (profile_id,))
+            if deleted.rowcount != 1:
+                raise SaveError("This profile no longer exists.")
+
+    def profile_display(self, profile_id):
+        row = self.connection.execute(
+            "SELECT value_json FROM profile_settings WHERE profile_id = ? AND key = 'desktop_display'",
+            (profile_id,),
+        ).fetchone()
+        if not row:
+            return {}
+        try:
+            value = json.loads(row[0])
+        except ValueError:
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def save_profile_display(self, profile_id, options):
+        with self.connection:
+            self.connection.execute(
+                """INSERT INTO profile_settings VALUES (?, 'desktop_display', ?)
+                   ON CONFLICT (profile_id, key) DO UPDATE SET value_json = excluded.value_json""",
+                (profile_id, json.dumps(options)),
+            )
+
     def create_profile(self, name):
         with self.connection:
             result = self.connection.execute(

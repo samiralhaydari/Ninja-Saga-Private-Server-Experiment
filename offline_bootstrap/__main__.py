@@ -2,16 +2,18 @@
 
 import argparse
 from contextlib import closing, suppress
+from dataclasses import asdict, replace
 import os
 from pathlib import Path
 import sqlite3
 import sys
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from .battle import TRAINING
 from .battle_window import BattleWindow
 from .companion_window import CompanionWindow
+from .display import Display, DisplayOptions, OptionsWindow
 from .gear_window import GearWindow
 from .mission_window import MissionRoom
 from .progression_window import ProgressionWindow
@@ -33,9 +35,28 @@ class BootstrapWindow(ttk.Frame):
     def __init__(self, root, store):
         super().__init__(root, padding=20)
         self.store = store
+        self.display = Display(root)
         self.pack(fill="both", expand=True)
-        self.rowconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
         self.columnconfigure((0, 1), weight=1, uniform="lists")
+
+        header = ttk.Frame(self)
+        header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        ttk.Label(header, image=self.display.icon).pack(side="left", padx=(0, 12))
+        ttk.Label(header, text="Alder Reach", style="Title.TLabel").pack(side="left")
+        self.wallet_label = ttk.Label(header, style="Wallet.TLabel")
+        self.wallet_label.pack(side="right")
+
+        menu = tk.Menu(root)
+        game = tk.Menu(menu, tearoff=False)
+        game.add_command(label="Options", command=self.open_options)
+        game.add_command(label="Toggle fullscreen", accelerator="F11", command=self.toggle_fullscreen)
+        game.add_separator()
+        game.add_command(label="Exit", command=root.destroy)
+        menu.add_cascade(label="Game", menu=game)
+        root.configure(menu=menu)
+        root.bind("<F11>", self.toggle_fullscreen)
+        root.bind("<Escape>", self.leave_fullscreen)
 
         self.profile_list, self.profile_entry, self.profile_button = self.make_list(
             "Profiles", 0, "New profile", self.add_profile
@@ -46,41 +67,41 @@ class BootstrapWindow(ttk.Frame):
         self.profile_list.bind("<<ListboxSelect>>", self.on_profile_selected)
         self.character_list.bind("<<ListboxSelect>>", self.on_character_selected)
 
-        details = ttk.LabelFrame(self, text="Selected character", padding=12)
-        details.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(14, 0))
+        details = ttk.LabelFrame(self, text="Character", padding=12)
+        details.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(12, 0))
         details.columnconfigure(0, weight=1)
         self.summary = ttk.Label(details, text="Select a character to open its save.", wraplength=510)
         self.summary.grid(row=0, column=0, sticky="w")
-        actions = ttk.Frame(details)
-        actions.grid(row=1, column=0, sticky="w", pady=(8, 0))
-        self.orientation_button = ttk.Button(
-            actions, text="Finish orientation", command=self.finish_orientation
-        )
-        self.orientation_button.pack(side="left", padx=(0, 6))
-        self.training_button = ttk.Button(actions, text="Training Ring", command=self.open_training)
-        self.training_button.pack(side="left", padx=(0, 6))
-        self.progression_button = ttk.Button(actions, text="Progression", command=self.open_progression)
-        self.progression_button.pack(side="left")
-        services = ttk.Frame(details)
-        services.grid(row=2, column=0, sticky="w", pady=(6, 0))
-        self.mission_button = ttk.Button(services, text="Mission Room", command=self.open_missions)
-        self.mission_button.pack(side="left", padx=(0, 6))
-        self.gear_button = ttk.Button(services, text="Academy and Gear", command=self.open_gear)
-        self.gear_button.pack(side="left", padx=(0, 6))
-        self.pet_button = ttk.Button(services, text="Companions", command=self.open_companions)
-        self.pet_button.pack(side="left", padx=(0, 6))
-        self.village_button = ttk.Button(services, text="Alder Reach", command=self.open_village)
-        self.village_button.pack(side="left")
-
         self.status = ttk.Label(self, wraplength=510)
-        self.status.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.status.grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        toolbar = ttk.Frame(self)
+        toolbar.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        toolbar.columnconfigure(tuple(range(4)), weight=1, uniform="buttons")
+        controls = (
+            ("profile_panel", "Profile", self.open_profile),
+            ("orientation", "Finish orientation", self.finish_orientation),
+            ("village", "Enter village", self.open_village),
+            ("training", "Training Ring", self.open_training),
+            ("progression", "Progression", self.open_progression),
+            ("mission", "Mission Room", self.open_missions),
+            ("gear", "Techniques", self.open_gear),
+            ("equipment", "Gear", lambda: self.open_gear(initial="Gear")),
+            ("items", "Items", lambda: self.open_gear(initial="Items")),
+            ("pet", "Companions", self.open_companions),
+            ("options", "Options", self.open_options),
+        )
+        for index, (name, label, command) in enumerate(controls):
+            style = "Primary.TButton" if name in ("orientation", "village") else "TButton"
+            button = ttk.Button(toolbar, text=label, command=command, style=style)
+            button.grid(row=index // 4, column=index % 4, sticky="ew", padx=(0, 5), pady=(0, 5))
+            setattr(self, f"{name}_button", button)
         self.refresh_profiles()
         if not self.profile_rows:
             self.profile_entry.focus_set()
 
     def make_list(self, title, column, action, callback):
         panel = ttk.LabelFrame(self, text=title, padding=12)
-        panel.grid(row=0, column=column, sticky="nsew", padx=(0, 6) if column == 0 else (6, 0))
+        panel.grid(row=1, column=column, sticky="nsew", padx=(0, 6) if column == 0 else (6, 0))
         panel.rowconfigure(0, weight=1)
         panel.columnconfigure(0, weight=1)
         listing = tk.Listbox(panel, exportselection=False, height=8, activestyle="none")
@@ -117,7 +138,7 @@ class BootstrapWindow(ttk.Frame):
             0 if self.profile_rows else None,
         )
         self.fill_list(self.profile_list, (row.display_name for row in self.profile_rows), index)
-        self.refresh_characters()
+        self.load_selected_profile()
 
     def refresh_characters(self, selected_id=None):
         profile = self.selected(self.profile_list, self.profile_rows)
@@ -132,12 +153,21 @@ class BootstrapWindow(ttk.Frame):
         self.on_character_selected()
 
     def on_profile_selected(self, _event=None):
-        self.run_action(self.refresh_characters)
+        self.run_action(self.load_selected_profile)
+
+    def load_selected_profile(self):
+        profile = self.selected(self.profile_list, self.profile_rows)
+        if profile:
+            options = self.store.profile_display(profile.profile_id)
+            self.display.apply(DisplayOptions.from_saved(options))
+        self.profile_panel_button.configure(state="normal" if profile else "disabled")
+        self.refresh_characters()
 
     def on_character_selected(self, _event=None):
         character = self.selected(self.character_list, self.character_rows)
         text = "Select a character to open its save."
         pending = character is not None and character.tutorial_step == ORIENTATION
+        wallet_text = ""
         if character:
             rank = character.rank_id.replace("_", " ").capitalize()
             text = f"{character.name} · {rank} · Level {character.level} · {character.xp} XP"
@@ -145,14 +175,16 @@ class BootstrapWindow(ttk.Frame):
                 text += "\nOrientation · Your character is saved on this device."
             elif character.tutorial_step == READY:
                 text += "\nOrientation complete."
+            wallet = self.store.wallet(character.character_id)
+            wallet_text = f"{wallet.get('gold', 0)} gold · {wallet.get('tp', 0)} TP · {wallet.get('ss', 0)} SS"
+        self.wallet_label.configure(text=wallet_text)
         self.summary.configure(text=text)
         self.orientation_button.configure(state="normal" if pending else "disabled")
-        self.training_button.configure(state="normal" if character and not pending else "disabled")
-        self.progression_button.configure(state="normal" if character and not pending else "disabled")
-        self.mission_button.configure(state="normal" if character and not pending else "disabled")
-        self.gear_button.configure(state="normal" if character and not pending else "disabled")
-        self.pet_button.configure(state="normal" if character and not pending else "disabled")
-        self.village_button.configure(state="normal" if character and not pending else "disabled")
+        for button in (
+            self.training_button, self.progression_button, self.mission_button, self.gear_button,
+            self.equipment_button, self.items_button, self.pet_button, self.village_button,
+        ):
+            button.configure(state="normal" if character and not pending else "disabled")
 
     def run_action(self, action, success=""):
         try:
@@ -182,6 +214,58 @@ class BootstrapWindow(ttk.Frame):
             self.refresh_characters(character_id)
 
         self.run_action(create, "Character saved.")
+
+    def open_profile(self):
+        profile = self.selected(self.profile_list, self.profile_rows)
+        if not profile:
+            return
+        panel = tk.Toplevel(self)
+        panel.title("Profile")
+        panel.transient(self.winfo_toplevel())
+        panel.bind("<Escape>", lambda _event: panel.destroy())
+        body = ttk.Frame(panel, padding=16)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text=profile.display_name, wraplength=340).pack(anchor="w")
+        count = len(self.character_rows)
+        ttk.Label(body, text=f"Saved characters · {count}").pack(anchor="w", pady=(3, 12))
+
+        def delete():
+            if not messagebox.askyesno(
+                "Delete profile?", f"Delete {profile.display_name} and all its saved characters?",
+                icon="warning", default="no", parent=panel,
+            ):
+                return
+
+            def remove():
+                self.store.delete_profile(profile.profile_id)
+                panel.destroy()
+                self.refresh_profiles()
+
+            self.run_action(remove, "Profile deleted.")
+
+        ttk.Button(body, text="Delete profile…", command=delete).pack(side="left", padx=(0, 6))
+        ttk.Button(body, text="Close", command=panel.destroy).pack(side="left")
+        panel.grab_set()
+
+    def save_display(self, options):
+        def save():
+            profile = self.selected(self.profile_list, self.profile_rows)
+            if profile:
+                self.store.save_profile_display(profile.profile_id, asdict(options))
+            self.display.apply(options)
+
+        self.run_action(save, "Display updated.")
+
+    def open_options(self):
+        OptionsWindow(self, self.display.options, self.save_display)
+
+    def toggle_fullscreen(self, _event=None):
+        options = self.display.options
+        self.save_display(replace(options, fullscreen=not options.fullscreen))
+
+    def leave_fullscreen(self, _event=None):
+        if self.display.options.fullscreen:
+            self.save_display(replace(self.display.options, fullscreen=False))
 
     def finish_orientation(self):
         profile = self.selected(self.profile_list, self.profile_rows)
@@ -242,7 +326,7 @@ class BootstrapWindow(ttk.Frame):
             self, self.store, profile.profile_id, character.character_id, refresh
         ))
 
-    def open_gear(self):
+    def open_gear(self, *, initial="Academy"):
         profile = self.selected(self.profile_list, self.profile_rows)
         character = self.selected(self.character_list, self.character_rows)
         if profile is None or character is None or character.tutorial_step == ORIENTATION:
@@ -252,7 +336,7 @@ class BootstrapWindow(ttk.Frame):
             self.run_action(lambda: self.refresh_characters(character.character_id))
 
         self.run_action(lambda: GearWindow(
-            self, self.store, profile.profile_id, character.character_id, refresh
+            self, self.store, profile.profile_id, character.character_id, refresh, initial=initial,
         ))
 
     def open_companions(self):
@@ -289,8 +373,11 @@ def main():
     try:
         root = tk.Tk()
         root.withdraw()
-        root.title("Offline Character Workspace")
-        root.minsize(620, 450)
+        root.title("Alder Reach")
+        root.minsize(760, 540)
+        width = min(1280, max(760, root.winfo_screenwidth() - 40))
+        height = min(720, max(540, root.winfo_screenheight() - 65))
+        root.geometry(f"{width}x{height}")
         try:
             with closing(SaveStore(arguments.save)) as store:
                 BootstrapWindow(root, store)
@@ -300,7 +387,11 @@ def main():
             with suppress(tk.TclError):
                 root.destroy()
     except (OSError, ValueError, sqlite3.Error, tk.TclError) as error:
-        print(f"Offline bootstrap: {error}", file=sys.stderr)
+        if sys.stderr is None:
+            with suppress(tk.TclError):
+                messagebox.showerror("Alder Reach", str(error))
+        else:
+            print(f"Alder Reach: {error}", file=sys.stderr)
         return 1
     return 0
 

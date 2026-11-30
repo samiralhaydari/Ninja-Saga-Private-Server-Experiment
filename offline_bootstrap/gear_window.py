@@ -8,11 +8,11 @@ from .catalog import ITEMS, RECIPES, TECHNIQUES
 from .progression import has_rank
 from .store import SaveError
 
-SECTIONS = ("Academy", "Gear", "Shop", "Crafting")
+SECTIONS = ("Academy", "Gear", "Items", "Shop", "Crafting")
 
 
 class GearWindow(tk.Toplevel):
-    def __init__(self, parent, store, profile_id, character_id, on_close):
+    def __init__(self, parent, store, profile_id, character_id, on_close, *, initial="Academy"):
         super().__init__(parent)
         self.store = store
         self.profile_id = profile_id
@@ -30,7 +30,7 @@ class GearWindow(tk.Toplevel):
         self.summary.pack(anchor="w")
         tabs = ttk.Frame(body)
         tabs.pack(fill="x", pady=(8, 8))
-        self.section = tk.StringVar(value=SECTIONS[0])
+        self.section = tk.StringVar(value=initial)
         for name in SECTIONS:
             ttk.Radiobutton(
                 tabs, text=name, value=name, variable=self.section, command=self.change_section,
@@ -101,7 +101,8 @@ class GearWindow(tk.Toplevel):
             rows = [
                 (identifier, f"{item.name} · Owned {self.inventory.get(identifier, 0)}")
                 for identifier, item in ITEMS.items()
-                if (section == "Gear" and identifier in self.inventory)
+                if (section == "Gear" and item.slot and identifier in self.inventory)
+                or (section == "Items" and not item.slot and identifier in self.inventory)
                 or (section == "Shop" and (item.buy or identifier in self.inventory))
                 or (section == "Crafting" and identifier in RECIPES)
             ]
