@@ -206,7 +206,10 @@ class MissionScene(tk.Toplevel):
         if wave is None:
             return
         try:
-            run.battle = self.store.start_battle(room.profile_id, room.character_id, wave, run.carry)
+            companion = {"support": run.support} if run.wave_index else {}
+            run.battle = self.store.start_battle(
+                room.profile_id, room.character_id, wave, run.carry, **companion,
+            )
         except (SaveError, sqlite3.Error) as error:
             self.status.configure(text=str(error))
             return
@@ -223,7 +226,10 @@ class MissionScene(tk.Toplevel):
                 return "Wave cleared. Continue from the encounter tile."
             if not awarded:
                 return "Mission complete. This clear was already recorded."
-            return f"Mission complete. Saved {room.reward_text(run.mission)}."
+            text = f"Mission complete. Saved {room.reward_text(run.mission)}."
+            if run.support:
+                text += f" {run.support.pet.name} gained {run.mission.xp // 5} XP."
+            return text
 
         def return_to_scene():
             if run.battle is not None:

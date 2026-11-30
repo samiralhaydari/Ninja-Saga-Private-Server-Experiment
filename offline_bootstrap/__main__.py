@@ -11,6 +11,7 @@ from tkinter import ttk
 
 from .battle import TRAINING
 from .battle_window import BattleWindow
+from .companion_window import CompanionWindow
 from .gear_window import GearWindow
 from .mission_window import MissionRoom
 from .progression_window import ProgressionWindow
@@ -58,11 +59,15 @@ class BootstrapWindow(ttk.Frame):
         self.training_button = ttk.Button(actions, text="Training Ring", command=self.open_training)
         self.training_button.pack(side="left", padx=(0, 6))
         self.progression_button = ttk.Button(actions, text="Progression", command=self.open_progression)
-        self.progression_button.pack(side="left", padx=(0, 6))
-        self.mission_button = ttk.Button(actions, text="Mission Room", command=self.open_missions)
+        self.progression_button.pack(side="left")
+        services = ttk.Frame(details)
+        services.grid(row=2, column=0, sticky="w", pady=(6, 0))
+        self.mission_button = ttk.Button(services, text="Mission Room", command=self.open_missions)
         self.mission_button.pack(side="left", padx=(0, 6))
-        self.gear_button = ttk.Button(actions, text="Academy and Gear", command=self.open_gear)
-        self.gear_button.pack(side="left")
+        self.gear_button = ttk.Button(services, text="Academy and Gear", command=self.open_gear)
+        self.gear_button.pack(side="left", padx=(0, 6))
+        self.pet_button = ttk.Button(services, text="Companions", command=self.open_companions)
+        self.pet_button.pack(side="left")
 
         self.status = ttk.Label(self, wraplength=510)
         self.status.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
@@ -143,6 +148,7 @@ class BootstrapWindow(ttk.Frame):
         self.progression_button.configure(state="normal" if character and not pending else "disabled")
         self.mission_button.configure(state="normal" if character and not pending else "disabled")
         self.gear_button.configure(state="normal" if character and not pending else "disabled")
+        self.pet_button.configure(state="normal" if character and not pending else "disabled")
 
     def run_action(self, action, success=""):
         try:
@@ -195,7 +201,9 @@ class BootstrapWindow(ttk.Frame):
             battle = self.store.start_battle(profile.profile_id, character.character_id, TRAINING)
 
             def save_win():
-                return self.store.claim_training_victory(profile.profile_id, character.character_id)
+                return self.store.claim_training_victory(
+                    profile.profile_id, character.character_id, support=battle.support,
+                )
 
             def refresh():
                 self.run_action(lambda: self.refresh_characters(character.character_id))
@@ -240,6 +248,19 @@ class BootstrapWindow(ttk.Frame):
             self.run_action(lambda: self.refresh_characters(character.character_id))
 
         self.run_action(lambda: GearWindow(
+            self, self.store, profile.profile_id, character.character_id, refresh
+        ))
+
+    def open_companions(self):
+        profile = self.selected(self.profile_list, self.profile_rows)
+        character = self.selected(self.character_list, self.character_rows)
+        if profile is None or character is None or character.tutorial_step == ORIENTATION:
+            return
+
+        def refresh():
+            self.run_action(lambda: self.refresh_characters(character.character_id))
+
+        self.run_action(lambda: CompanionWindow(
             self, self.store, profile.profile_id, character.character_id, refresh
         ))
 

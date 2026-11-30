@@ -51,6 +51,8 @@ All persistent content IDs refer to the installed catalog or to a documented loc
 
 Use `save_metadata.schema_version` for the save schema and `manifest_version` for the manifest format. The saved `catalog_revision` identifies the exact baseline content independently of either format version.
 
-Open an existing save by reading its metadata before running schema statements. Apply each migration once, in order and in a transaction. Update `schema_version` in the same transaction after the migration statements succeed. Before migrating an existing file, check for orphaned rows using the schema's declared relationships and back up the database with all connections closed. If schema metadata is missing, unreadable, or newer than the installed client, report the mismatch and preserve the file.
+Open an existing save by reading its metadata before running schema statements. Apply each migration once, in order and in a transaction. Update `schema_version` in the same transaction. The desktop adapter checks foreign keys and takes a SQLite backup while holding a write reservation. It preserves a save with missing, unreadable, or unsupported schema metadata.
 
-When changing the catalog revision, check saved IDs against the new catalogs and apply explicit ID migrations where available. Preserve unresolved saved records for recovery and report the affected features. Update `catalog_revision` only after validation and any ID migrations have succeeded. The current tree defines v1 initialization. Windows AIR execution and the local profile flow remain open.
+When changing the catalog revision, check saved IDs against the new catalogs and apply explicit ID migrations where available. Preserve unresolved saved records for recovery and report the affected features. Update `catalog_revision` only after validation and any ID migrations have succeeded.
+
+[Schema v2](../data/save-v2.sql) adds learned moves per companion instance. The desktop adapter applies it to v1 saves and retains the backup as `<save>.v1.bak`. New desktop saves start at v2.

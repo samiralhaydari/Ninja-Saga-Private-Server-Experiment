@@ -68,6 +68,7 @@ class MissionRun:
         self.puzzle_solved = puzzle_solved
         self.wave_index = 0
         self.carry = None
+        self.support = None
         self.battle = None
         self.finished = False
 
@@ -113,6 +114,7 @@ class MissionRun:
         if battle is None or battle.outcome is not Outcome.WON:
             raise MissionError("Win this wave first.")
         self.carry = (battle.player.hp, battle.player.cp)
+        self.support = battle.support
         self.wave_index += 1
         self.finished = self.wave_index == len(self.mission.waves)
         self.battle = None

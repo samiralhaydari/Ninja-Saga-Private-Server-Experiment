@@ -153,7 +153,9 @@ class ProgressionWindow(tk.Toplevel):
             return
 
         def save_win():
-            return self.store.claim_victory(self.profile_id, self.character_id, encounter)
+            return self.store.claim_victory(
+                self.profile_id, self.character_id, encounter, support=battle.support,
+            )
 
         def refresh():
             self.grab_set()

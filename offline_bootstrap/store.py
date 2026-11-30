@@ -7,9 +7,14 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+from tempfile import TemporaryDirectory
 
 from .battle import Battle, TRAINING
 from .catalog import ITEMS, RECIPES, TECHNIQUES
+from .companions import (
+    MOVES, SPECIES, Pet, Support, XP_THRESHOLDS as PET_XP_THRESHOLDS,
+    level_for_xp as pet_level_for_xp, rank_cap, villa_price,
+)
 from .missions import MissionRun
 from .progression import (
     ATTRIBUTES, DIVISIONS, POINTS_PER_LEVEL, STUDIES, UPGRADE_COSTS,
@@ -17,9 +22,11 @@ from .progression import (
 )
 
 DATA = Path(__file__).resolve().parents[1] / "data"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 ORIENTATION = "local_orientation"
 READY = "local_ready"
+CURRENT_COMPANION = object()
+PET_FIELDS = "pet_instance_id, pet_id, nickname, level, xp"
 
 
 class SaveError(ValueError):
@@ -66,10 +73,34 @@ def validate_save(connection, revision):
     if metadata is None:
         raise SaveError("Save metadata is missing. The existing file was preserved.")
     version, saved_revision = metadata
-    if version != SCHEMA_VERSION:
-        raise SaveError(f"Save schema {version} is unsupported. Expected {SCHEMA_VERSION}.")
+    if version not in (1, SCHEMA_VERSION):
+        raise SaveError(f"Save schema {version} is unsupported. Expected 1 or {SCHEMA_VERSION}.")
     if saved_revision != revision:
         raise SaveError("The save uses a different catalog revision. Migration is required.")
+    return version
+
+
+def migrate_save(connection, path, revision):
+    with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if validate_save(connection, revision) == SCHEMA_VERSION:
+            return
+        if connection.execute("PRAGMA foreign_key_check").fetchone():
+            raise SaveError("The save has invalid ownership references and cannot be migrated.")
+        backup = path.with_name(path.name + ".v1.bak")
+        if not backup.exists():
+            with TemporaryDirectory(dir=path.parent) as directory:
+                temporary = Path(directory) / "save.sqlite3"
+                with (
+                    closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as source,
+                    closing(sqlite3.connect(temporary)) as target,
+                ):
+                    source.backup(target)
+                temporary.replace(backup)
+        connection.execute((DATA / "save-v2.sql").read_text(encoding="utf-8"))
+        connection.execute(
+            "UPDATE save_metadata SET schema_version = ? WHERE singleton = 1", (SCHEMA_VERSION,)
+        )
 
 
 def initialize(connection, revision, schema):
@@ -108,7 +139,9 @@ class SaveStore:
             with closing(sqlite3.connect(uri + "?mode=ro", uri=True)) as reader:
                 validate_save(reader, revision)
         else:
-            schema = (DATA / "save-v1.sql").read_text(encoding="utf-8")
+            schema = (DATA / "save-v1.sql").read_text(encoding="utf-8") + "\n" + (
+                DATA / "save-v2.sql"
+            ).read_text(encoding="utf-8")
             path.parent.mkdir(parents=True, exist_ok=True)
 
         mode = "rw" if populated else "rwc"
@@ -117,7 +150,8 @@ class SaveStore:
             self.connection.execute("PRAGMA foreign_keys = ON")
             if not populated:
                 initialize(self.connection, revision, schema)
-            validate_save(self.connection, revision)
+            if validate_save(self.connection, revision) < SCHEMA_VERSION:
+                migrate_save(self.connection, path, revision)
             self.reconcile_training_clear()
         except Exception:
             self.connection.close()
@@ -241,6 +275,106 @@ class SaveStore:
         return {row[0] for row in self.connection.execute(
             "SELECT skill_id FROM character_skills WHERE character_id = ?", (character_id,)
         )}
+
+    def pets(self, character_id):
+        return [Pet(*row) for row in self.connection.execute(
+            f"SELECT {PET_FIELDS} FROM character_pets WHERE character_id = ? ORDER BY pet_instance_id",
+            (character_id,),
+        )]
+
+    def pet(self, character_id, instance_id):
+        row = self.connection.execute(
+            f"SELECT {PET_FIELDS} FROM character_pets WHERE character_id = ? AND pet_instance_id = ?",
+            (character_id, instance_id),
+        ).fetchone()
+        if row is None:
+            raise SaveError("This companion belongs to another character.")
+        return Pet(*row)
+
+    def active_pet(self, character_id):
+        row = self.connection.execute(
+            "SELECT pet_instance_id FROM character_active_pets WHERE character_id = ?", (character_id,)
+        ).fetchone()
+        return self.pet(character_id, row[0]) if row else None
+
+    def pet_moves(self, instance_id):
+        return frozenset(row[0] for row in self.connection.execute(
+            "SELECT move_id FROM character_pet_moves WHERE pet_instance_id = ?", (instance_id,)
+        ))
+
+    def adopt_pet(self, profile_id, character_id, species_id):
+        species = SPECIES.get(species_id)
+        if species is None:
+            raise SaveError("Select a companion from the catalogue.")
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            character = self.character(profile_id, character_id)
+            if character.tutorial_step == ORIENTATION:
+                raise SaveError("Finish orientation before adopting.")
+            if any(pet.species_id == species_id for pet in self.pets(character_id)):
+                raise SaveError("You already own this species.")
+            self.charge_gold(character_id, species.price)
+            self.connection.execute(
+                "INSERT INTO character_pets (character_id, pet_id) VALUES (?, ?)",
+                (character_id, species_id),
+            )
+
+    def set_active_pet(self, profile_id, character_id, instance_id):
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.character(profile_id, character_id)
+            if instance_id is None:
+                self.connection.execute(
+                    "DELETE FROM character_active_pets WHERE character_id = ?", (character_id,)
+                )
+                return
+            if self.pet(character_id, instance_id).species_id not in SPECIES:
+                raise SaveError("This species has no local battle definition.")
+            self.connection.execute(
+                """INSERT INTO character_active_pets VALUES (?, ?)
+                   ON CONFLICT (character_id) DO UPDATE SET pet_instance_id = excluded.pet_instance_id""",
+                (character_id, instance_id),
+            )
+
+    def learn_pet_move(self, profile_id, character_id, instance_id, move_id):
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            character = self.character(profile_id, character_id)
+            pet = self.pet(character_id, instance_id)
+            species = SPECIES.get(pet.species_id)
+            if species is None or move_id not in species.moves:
+                raise SaveError("This move is unavailable for this species.")
+            move = MOVES[move_id]
+            if min(pet.level, rank_cap(character.rank_id)) < move.level:
+                raise SaveError(f"Requires companion level {move.level}.")
+            if move_id in self.pet_moves(instance_id):
+                raise SaveError("This move is already learned.")
+            self.charge_gold(character_id, move.price)
+            self.connection.execute("INSERT INTO character_pet_moves VALUES (?, ?)", (instance_id, move_id))
+
+    def train_pet(self, profile_id, character_id, instance_id):
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            character = self.character(profile_id, character_id)
+            pet = self.pet(character_id, instance_id)
+            active = self.active_pet(character_id)
+            if active and active.instance_id == instance_id:
+                raise SaveError("Set this companion inactive before Villa training.")
+            if pet.species_id not in SPECIES or pet.level >= rank_cap(character.rank_id):
+                raise SaveError("This companion cannot train beyond its current rank cap.")
+            self.charge_gold(character_id, villa_price(pet.level))
+            xp = max(pet.xp, PET_XP_THRESHOLDS[pet.level])
+            self.update_pet_progress(pet, xp, character.rank_id)
+
+    def update_pet_progress(self, pet, xp, rank):
+        if xp > 2**63 - 1:
+            raise SaveError("The companion XP award exceeds the save format's limit.")
+        level = pet_level_for_xp(xp, rank)
+        if (xp, level) != (pet.xp, pet.level):
+            self.connection.execute(
+                "UPDATE character_pets SET xp = ?, level = ? WHERE pet_instance_id = ?",
+                (xp, level, pet.instance_id),
+            )
 
     def loadout(self, character_id):
         return dict(self.connection.execute(
@@ -388,7 +522,7 @@ class SaveStore:
         ):
             raise SaveError("This character does not meet the trial requirements.")
 
-    def start_battle(self, profile_id, character_id, encounter, carry=None):
+    def start_battle(self, profile_id, character_id, encounter, carry=None, *, support=CURRENT_COMPANION):
         with self.connection:
             self.connection.execute("BEGIN")
             character = self.character(profile_id, character_id)
@@ -399,6 +533,15 @@ class SaveStore:
             equipped = self.equipment(character_id)
             loadout = self.loadout(character_id)
             inventory = self.inventory(character_id)
+            if support is CURRENT_COMPANION:
+                pet = self.active_pet(character_id)
+                support = None
+                if pet and pet.species_id in SPECIES:
+                    pet = Pet(
+                        pet.instance_id, pet.species_id, pet.nickname,
+                        min(pet.level, rank_cap(character.rank_id)), pet.xp,
+                    )
+                    support = Support(pet, self.pet_moves(pet.instance_id))
 
         if division in DIVISIONS:
             attribute, bonus = DIVISIONS[division]
@@ -424,6 +567,7 @@ class SaveStore:
             character.name, character.level, attributes, encounter, carry, skills=skills,
             consumables=consumables,
             consume_item=lambda identifier: self.consume_item(profile_id, character_id, identifier),
+            support=support,
         )
 
     def mission_progress(self, character_id, identifier):
@@ -508,7 +652,7 @@ class SaveStore:
             if mission.puzzle_flag and not self.mission_completed(character_id, mission.puzzle_flag):
                 raise SaveError("Align the beacon before claiming the mission reward.")
             self.record_mission_progress(character_id, mission.identifier, now)
-            self.grant_rewards(character, mission.xp, mission.gold)
+            self.grant_rewards(character, mission.xp, mission.gold, support=run.battle.support)
             for identifier, quantity in mission.materials:
                 self.add_item(character_id, identifier, quantity)
         return True
@@ -571,10 +715,10 @@ class SaveStore:
                 (character_id, study.branch, study_id),
             )
 
-    def claim_training_victory(self, profile_id, character_id):
-        return self.claim_victory(profile_id, character_id, TRAINING)
+    def claim_training_victory(self, profile_id, character_id, *, support=None):
+        return self.claim_victory(profile_id, character_id, TRAINING, support=support)
 
-    def claim_victory(self, profile_id, character_id, encounter):
+    def claim_victory(self, profile_id, character_id, encounter, *, support=None):
         """Claim a first clear. Every write succeeds or rolls back together."""
         with self.connection:
             self.connection.execute("BEGIN IMMEDIATE")
@@ -595,21 +739,29 @@ class SaveStore:
                    WHERE mission_progress.completion_count = 0""",
                 (character_id, encounter.mission_id, datetime.now(timezone.utc).isoformat()),
             )
-            self.grant_rewards(character, encounter.xp, encounter.gold, encounter.promoted_rank)
+            self.grant_rewards(character, encounter.xp, encounter.gold, encounter.promoted_rank, support=support)
         return True
 
-    def grant_rewards(self, character, xp_award, gold, promoted_rank=None):
+    def grant_rewards(self, character, xp_award, gold, promoted_rank=None, *, support=None):
         xp = character.xp + xp_award
         if xp > 2**63 - 1:
             raise SaveError("The experience award exceeds the save format's limit.")
         level = max(character.level, level_for_xp(xp))
         earned_points = (level - character.level) * POINTS_PER_LEVEL
+        rank = promoted_rank or character.rank_id
         self.connection.execute(
             """UPDATE characters SET xp = ?, level = ?, rank_id = ?,
                    free_attribute_points = free_attribute_points + ? WHERE character_id = ?""",
-            (xp, level, promoted_rank or character.rank_id, earned_points, character.character_id),
+            (xp, level, rank, earned_points, character.character_id),
         )
         self.add_gold(character.character_id, gold)
+        if support or promoted_rank:
+            for pet in self.pets(character.character_id):
+                if pet.species_id not in SPECIES:
+                    continue
+                gain = xp_award // 5 if support and pet.instance_id == support.pet.instance_id else 0
+                if gain or promoted_rank:
+                    self.update_pet_progress(pet, pet.xp + gain, rank)
 
     def add_gold(self, character_id, gold):
         self.connection.execute(

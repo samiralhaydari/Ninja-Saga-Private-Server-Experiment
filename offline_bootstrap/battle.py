@@ -90,7 +90,7 @@ def player_stats(level, attributes):
 class Battle:
     def __init__(
         self, player_name, level, attributes, encounter=TRAINING, carry=None, *,
-        skills=(), consumables=None, consume_item=None,
+        skills=(), consumables=None, consume_item=None, support=None,
     ):
         self.encounter = encounter
         self.player = Combatant(player_name, player_stats(level, attributes))
@@ -104,6 +104,8 @@ class Battle:
         self.skills = tuple(skills)
         self.consumables = dict(consumables or {})
         self.consume_item = consume_item
+        self.support = support
+        self.support_effect = None
         self.log = [f"{encounter.title} · Defeat {encounter.enemy}."]
         self.advance()
 
@@ -144,8 +146,29 @@ class Battle:
             self.use_item(action)
         else:
             self.perform(self.player, self.enemy, action)
+        if self.support and self.outcome is None:
+            self.companion_turn()
         self.player.next_turn += self.player.turn_delay
         self.advance()
+
+    def companion_turn(self):
+        name = self.support.pet.name
+        level = self.support.pet.level
+        player = self.player
+        move = self.support.take_turn(player.stats.hp - player.hp, player.stats.cp - player.cp)
+        if move is None:
+            self.support_effect = "attack"
+            self.hit(self.enemy, 2 + level, f"{name}'s nudge")
+        elif move.effect == "attack":
+            self.support_effect = move.effect
+            self.hit(self.enemy, move.amount + level, f"{name}'s {move.name}")
+        else:
+            self.support_effect = move.effect
+            resource = move.effect
+            current = getattr(player, resource)
+            amount = min(move.amount, getattr(player.stats, resource) - current)
+            setattr(player, resource, current + amount)
+            self.log.append(f"{name} used {move.name} and restored {amount} {resource.upper()}.")
 
     def advance(self):
         """Resolve enemy turns and start the next player turn."""
