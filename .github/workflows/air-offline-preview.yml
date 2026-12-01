@@ -33,6 +33,7 @@ jobs:
           $launcher = Join-Path $client NSCUSTOM.exe
           $markerName = 'offline-village-ready.txt'
           $storage = @($env:APPDATA, $env:LOCALAPPDATA) | ForEach-Object { Join-Path $_ 'id.ninjasage' }
+          $markers = $storage | ForEach-Object { Join-Path $_ "Local Store/$markerName" }
           $rules = @()
           $game = $null
           try {
@@ -48,9 +49,9 @@ jobs:
             for ($attempt = 0; $attempt -lt 48; $attempt++) {
               Start-Sleep -Milliseconds 500
               $game.Refresh()
-              $marker = Get-ChildItem $storage -Filter $markerName -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              $marker = $markers | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
               if ($marker) {
-                if ((Get-Content -LiteralPath $marker.FullName -Raw) -ne 'Local catalogs loaded. Village attached.') { throw 'Unexpected readiness marker.' }
+                if ((Get-Content -LiteralPath $marker -Raw) -ne 'Local catalogs loaded. Village attached.') { throw 'Unexpected readiness marker.' }
                 if ($game.HasExited) { throw 'AIR exited after loading the village.' }
                 Write-Host 'Existing AIR village attached after loading local catalogs with firewall blocks active.'
                 exit 0

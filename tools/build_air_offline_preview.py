@@ -21,9 +21,13 @@ STOCK_TASKS = (
     "new StorageLoader(),new ColorCheckTask(),new ImageDownloadTask(this.main),"
     "true ? new StorageDeleteTask() : null"
 )
-LOCAL_TASKS = "new InitTask(this.main,this.stage),new StorageLoader(),new ColorCheckTask()"
+LOCAL_TASKS = "new InitTask(this.main,this.stage),new StorageLoader()"
 PREVIEW = """this.startupTrace("Attaching the village");
          var village:* = this.main.loadPanel("Panels.Village",true);
+         if(village.stage == null || village.numChildren == 0 || village.width <= 0 || village.height <= 0)
+         {
+            throw new Error("Village display objects were not attached.");
+         }
          village.mouseChildren = false;
          village.mouseEnabled = false;
          village.tabChildren = false;
@@ -159,7 +163,9 @@ def build(jar, output):
         storage = (checked / "Storage" / "StorageLoader.as").read_text(encoding="utf-8")
         util = (checked / "id" / "ninjasage" / "Util.as").read_text(encoding="utf-8")
         for source, required, excluded in (
-            (app, "offline-village-ready.txt", ('"Managers.LoginManager"', "new VersionCheckTask", "new ImageDownloadTask")),
+            (app, "offline-village-ready.txt", (
+                '"Managers.LoginManager"', "new VersionCheckTask", "new ColorCheckTask", "new ImageDownloadTask",
+            )),
             (storage, '"game_data/"', ("Analytics.libraries", "https://ninjasage.test/")),
             (util, "Expected a relative application asset path.", ("StoreAsset.download(",)),
         ):
