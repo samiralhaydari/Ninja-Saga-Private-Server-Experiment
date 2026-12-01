@@ -22,7 +22,8 @@ STOCK_TASKS = (
     "true ? new StorageDeleteTask() : null"
 )
 LOCAL_TASKS = "new InitTask(this.main,this.stage),new StorageLoader(),new ColorCheckTask()"
-PREVIEW = """var village:* = this.main.loadPanel("Panels.Village",true);
+PREVIEW = """this.startupTrace("Attaching the village");
+         var village:* = this.main.loadPanel("Panels.Village",true);
          village.mouseChildren = false;
          village.mouseEnabled = false;
          village.tabChildren = false;
@@ -30,6 +31,27 @@ PREVIEW = """var village:* = this.main.loadPanel("Panels.Village",true);
          ready.open(File.applicationStorageDirectory.resolvePath("offline-village-ready.txt"),FileMode.WRITE);
          ready.writeUTFBytes("Local catalogs loaded. Village attached.");
          ready.close();"""
+TRACE_METHODS = """      private function startupTrace(message:String) : void
+      {
+         try
+         {
+            var stream:FileStream = new FileStream();
+            stream.open(File.applicationStorageDirectory.resolvePath("offline-startup.log"),FileMode.APPEND);
+            stream.writeUTFBytes(message + "\\n");
+            stream.close();
+         }
+         catch(error:Error)
+         {
+            trace(error.message);
+         }
+      }
+
+      private function startupUncaught(event:*) : void
+      {
+         this.startupTrace("Uncaught: " + String(event.error));
+      }
+
+"""
 
 
 def replace_once(source, before, after):
@@ -45,12 +67,26 @@ def prepare_app_manager(source):
     ))
     source = replace_once(source, STOCK_TASKS, LOCAL_TASKS)
     source = replace_once(source, 'this.main.loadPanel("Managers.LoginManager");', PREVIEW)
-    return replace_once(
+    source = replace_once(
+        source, "this.splashScreen = new SplashScreen();",
+        'this.startupTrace("Local AIR startup");\n'
+        '         this.main.loaderInfo.uncaughtErrorEvents.addEventListener("uncaughtError",this.startupUncaught);\n'
+        "         this.splashScreen = new SplashScreen();",
+    )
+    source = replace_once(
+        source, "++this.tasksCompleted;",
+        '++this.tasksCompleted;\n         this.startupTrace("Completed task " + this.tasksCompleted);',
+    )
+    source = replace_once(
         source,
         "this.clearTaskListener(_loc2_);\n         this.nextTask();\n      }"
         "\n      \n      private function clearTaskListener",
-        'this.clearTaskListener(_loc2_);\n         this.splashScreen.status("Local startup failed.");'
+        'this.clearTaskListener(_loc2_);\n         this.startupTrace("Task error: " + param1.message);'
+        '\n         this.splashScreen.status("Local startup failed.");'
         "\n      }\n      \n      private function clearTaskListener",
+    )
+    return replace_once(
+        source, "      private function clearTaskListener", TRACE_METHODS + "      private function clearTaskListener"
     )
 
 

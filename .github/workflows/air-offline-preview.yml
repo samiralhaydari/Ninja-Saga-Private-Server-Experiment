@@ -32,6 +32,7 @@ jobs:
           $client = Join-Path $env:RUNNER_TEMP ninja-air
           $launcher = Join-Path $client NSCUSTOM.exe
           $markerName = 'offline-village-ready.txt'
+          $storage = @($env:APPDATA, $env:LOCALAPPDATA) | ForEach-Object { Join-Path $_ 'id.ninjasage' }
           $rules = @()
           $game = $null
           try {
@@ -47,7 +48,7 @@ jobs:
             for ($attempt = 0; $attempt -lt 48; $attempt++) {
               Start-Sleep -Milliseconds 500
               $game.Refresh()
-              $marker = Get-ChildItem $env:APPDATA -Filter $markerName -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              $marker = Get-ChildItem $storage -Filter $markerName -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
               if ($marker) {
                 if ((Get-Content -LiteralPath $marker.FullName -Raw) -ne 'Local catalogs loaded. Village attached.') { throw 'Unexpected readiness marker.' }
                 if ($game.HasExited) { throw 'AIR exited after loading the village.' }
@@ -59,6 +60,8 @@ jobs:
             }
             throw "Village readiness marker missing. AIR window title: $($game.MainWindowTitle)"
           } finally {
+            Get-ChildItem $storage -Filter 'offline-startup.log' -File -Recurse -ErrorAction SilentlyContinue |
+              ForEach-Object { Get-Content -LiteralPath $_.FullName }
             if ($game -and !$game.HasExited) { Stop-Process -Id $game.Id }
             foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule }
           }
