@@ -23,6 +23,9 @@ STOCK_TASKS = (
 )
 LOCAL_TASKS = "new InitTask(this.main,this.stage),new StorageLoader()"
 PREVIEW = """this.startupTrace("Attaching the village");
+         Character.clan_season_number = "";
+         Character.crew_season_number = "";
+         Character.sw_season_number = "";
          var village:* = this.main.loadPanel("Panels.Village",true);
          if(village.stage == null || village.numChildren == 0 || village.width <= 0 || village.height <= 0)
          {
@@ -53,6 +56,10 @@ TRACE_METHODS = """      private function startupTrace(message:String) : void
       private function startupUncaught(event:*) : void
       {
          this.startupTrace("Uncaught: " + String(event.error));
+         if(event.error is Error)
+         {
+            this.startupTrace(Error(event.error).getStackTrace());
+         }
       }
 
 """
@@ -65,6 +72,9 @@ def replace_once(source, before, after):
 
 
 def prepare_app_manager(source):
+    source = replace_once(source, "import Storage.StorageLoader;", (
+        "import Storage.StorageLoader;\n   import Storage.Character;"
+    ))
     source = replace_once(source, "import flash.utils.setTimeout;", (
         "import flash.utils.setTimeout;\n   import flash.filesystem.File;"
         "\n   import flash.filesystem.FileMode;\n   import flash.filesystem.FileStream;"
