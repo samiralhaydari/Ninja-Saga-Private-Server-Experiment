@@ -16,6 +16,7 @@ from air.local_bootstrap import (
 from air.local_mission import (
     prepare_battle,
     prepare_character_model,
+    prepare_hud,
     prepare_mission_room,
     prepare_village,
 )
@@ -86,7 +87,10 @@ def prepare_app_manager(source, smoke_characters=False):
         startup += "\n         setTimeout(this.smokeCharacters,500);"
         smoke = (ROOT / "tools/air/smoke_characters.as.inc").read_text(encoding="utf-8")
         source = replace_once(source, "   import flash.utils.setTimeout;", (
-            "   import Popups.MissionReward;\n   import flash.events.MouseEvent;\n   import flash.utils.setTimeout;"
+            """   import Popups.LevelUp;
+   import Popups.MissionReward;
+   import flash.events.MouseEvent;
+   import flash.utils.setTimeout;"""
         ))
     source = replace_once(source, 'this.main.loadPanel("Managers.LoginManager");', startup)
     source = replace_once(
@@ -162,6 +166,7 @@ def build(jar, output, smoke_characters=False):
 
     classes = {
         "Panels.Village": (Path("Panels/Village.as"), prepare_village),
+        "Panels.HUD": (Path("Panels/HUD.as"), prepare_hud),
         "id.ninjasage.features.MissionRoom": (Path("id/ninjasage/features/MissionRoom.as"), prepare_mission_room),
         "Combat.Battle": (Path("Combat/Battle.as"), prepare_battle),
         "Combat.CharacterModel": (Path("Combat/CharacterModel.as"), prepare_character_model),
@@ -203,6 +208,10 @@ def build(jar, output, smoke_characters=False):
              "This feature requires an online service.", ("NetConnection",)),
             (storage, '"game_data/"', ("Analytics.libraries", "https://ninjasage.test/")),
             (util, "Expected a relative application asset path.", ("StoreAsset.download(",)),
+            ((checked / "Combat/CharacterModel.as").read_text(encoding="utf-8"),
+             "Only the selected local character can enter this battle.", ("CharacterService.getInfo",)),
+            ((checked / "Combat/Battle.as").read_text(encoding="utf-8"),
+             "recordLocalBattle(", ("BattleSystem.finishMission",)),
         ):
             if required not in source or any(token in source for token in excluded):
                 raise ValueError(f"FFDec did not preserve the intended change for {required!r}")

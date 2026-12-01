@@ -33,6 +33,17 @@ def prepare_village(source):
     )
 
 
+def prepare_hud(source):
+    return source.replace(
+        '         this.checkNotification();',
+        """         this.checkNotification();
+         this.mouseChildren = false;
+         this.mouseEnabled = false;
+         this.tabChildren = false;""",
+        1,
+    )
+
+
 def prepare_mission_room(source):
     source = source.replace('MissionLibrary.getMissionIds("c")', f'["{STARTER_MISSION}"]', 1)
     for grade in ("a", "b", "s", "ss", "tp", "special", "daily"):

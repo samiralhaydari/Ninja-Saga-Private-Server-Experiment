@@ -193,10 +193,7 @@
          Character.sw_season_number = "";
 
          this.main.loadPanel("Panels.Village");
-         var hud:* = this.main.loadPanel("Panels.HUD",true);
-         hud.mouseChildren = false;
-         hud.mouseEnabled = false;
-         hud.tabChildren = false;
+         this.main.loadPanel("Panels.HUD");
          this.main.startBgm();
          this.destroy();
       }

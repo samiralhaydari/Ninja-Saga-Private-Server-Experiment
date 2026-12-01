@@ -134,6 +134,7 @@
                      ", damage=" + battle.getTotalDamageDoneToEnemies() + ", save error=" + battle.localRewardError);
                }
                this.startupTrace("Starter battle victory and reward shown");
+               setTimeout(this.smokeClaimReward,250,0,result);
                return;
             }
          }
@@ -156,4 +157,39 @@
             }
          }
          setTimeout(this.smokeFight,250,attempt + 1,attacked);
+      }
+
+
+      private function smokeClaimReward(attempt:int, reward:*) : void
+      {
+         for(var index:int = 0; index < this.main.loader.numChildren; index++)
+         {
+            var popup:* = this.main.loader.getChildAt(index);
+            if(popup is LevelUp)
+            {
+               if(popup.currentFrame >= 135)
+               {
+                  popup.btn_confirm.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+                  break;
+               }
+               if(attempt == 40)
+               {
+                  throw new Error("The level-up popup did not finish.");
+               }
+               setTimeout(this.smokeClaimReward,250,attempt + 1,reward);
+               return;
+            }
+         }
+         reward.btn_claim.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+         var village:* = this.main.loader.getChildByName("Panels.Village");
+         var hud:* = this.main.loader.getChildByName("Panels.HUD");
+         if(this.main.combat != null || village == null || hud == null || hud.txt_gold.text != "1020")
+         {
+            throw new Error("The reward screen did not return to the village.");
+         }
+         if(hud.mouseChildren || hud.mouseEnabled)
+         {
+            throw new Error("Unsupported HUD actions are active after returning to the village.");
+         }
+         this.startupTrace("Claimed reward and returned to the village");
       }

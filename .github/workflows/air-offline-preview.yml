@@ -68,7 +68,7 @@ jobs:
 
             $game = Start-Process -FilePath $launcher -WorkingDirectory $client -PassThru
             Wait-ForTrace 'Saved character loaded into village and HUD'
-            Wait-ForTrace 'Starter battle victory and reward shown' 200
+            Wait-ForTrace 'Claimed reward and returned to the village' 200
             $character = (Get-Content -LiteralPath $save.FullName -Raw | ConvertFrom-Json).characters[0]
             if ($character.character_gold -ne 1020 -or $character.character_level -ne 2 -or $character.character_xp -ne 5) {
               throw 'The starter battle reward did not persist.'
