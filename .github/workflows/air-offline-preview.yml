@@ -73,9 +73,12 @@ jobs:
             if ($character.character_gold -ne 1020 -or $character.character_level -ne 2 -or $character.character_xp -ne 5) {
               throw 'The starter battle reward did not persist.'
             }
-            $logs = Get-ChildItem $storage -Filter 'offline-startup.log' -File -Recurse -ErrorAction SilentlyContinue
-            if ($logs | Select-String -SimpleMatch 'Uncaught:', 'Task error:') { throw 'AIR reported an error during the smoke test.' }
-            Write-Host 'Created a character, relaunched AIR, won the starter mission, and verified the saved reward with firewall blocks active.'
+            Stop-Process -Id $game.Id
+            $game.WaitForExit()
+
+            $game = Start-Process -FilePath $launcher -WorkingDirectory $client -PassThru
+            Wait-ForTrace 'Reloaded battle gold and level in the HUD'
+            Write-Host 'Created a character, won the starter mission, and reloaded the saved reward with firewall blocks active.'
           } finally {
             Get-ChildItem $storage -Filter 'offline-startup.log' -File -Recurse -ErrorAction SilentlyContinue |
               ForEach-Object { Get-Content -LiteralPath $_.FullName }

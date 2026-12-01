@@ -8,8 +8,8 @@ Use Python 3, Java, and FFDec 26.6.0.
 python tools/build_air_offline_preview.py --ffdec C:/tools/ffdec/ffdec.jar --output C:/games/ninja-offline
 ```
 
-Open `NSCUSTOM.exe` in the output folder on Windows. The client starts on its existing character selection screen. Use an empty slot to create a character, then select it to open the village and character HUD. This build uses one device save with up to six characters. Village actions and gameplay are pending.
+Open `NSCUSTOM.exe` in the output folder on Windows. The client starts on its existing character selection screen. Use an empty slot to create a character, then select it to open the village and character HUD. This build uses one device save with up to six characters. Open **Mission Room → Grade C → Hardworking Ninja** for the bundled level-one battle. Use the existing combat controls. Victory saves the catalog’s XP and gold. The stage exposes the starter mission only.
 
 The save is `offline-characters-v1.json` in the AIR application storage directory, usually `%APPDATA%/id.ninjasage/Local Store`. Startup errors appear in `offline-startup.log` in the same directory.
 
-The GitHub Windows check stages a disposable copy with synthetic button clicks. It checks character creation and local asset loading, then starts a second process to check that the saved character appears on the selection screen and loads into the village with the launcher blocked by Windows Firewall.
+The GitHub Windows check stages a disposable copy with synthetic button clicks. It creates a character, relaunches into the village, wins the starter battle using the existing controls, and checks the save and reloaded HUD. Windows Firewall blocks the launcher in both directions throughout the check.

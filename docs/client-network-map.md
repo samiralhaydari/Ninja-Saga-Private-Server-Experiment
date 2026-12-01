@@ -20,7 +20,7 @@ The symbol-class table binds root symbol `0` to `main`. `main.as` calls `AppMana
 
 `id/ninjasage/features/MissionRoom.as` calls `CharacterService.getMissionRoomData` for mission availability and `BattleSystem.startMission` for mission entry. The start callback expects a ten-character response and stores it as the battle code. It instantiates `Combat.Battle`, passes the selected mission background to `Combat/BattleManager.as`, populates player and enemy teams and starts the battle. The local `Combat/` classes contain combatant models and battle logic, including agility, turn handling and status effects. This establishes client-side combat in the fork's build.
 
-For ordinary mission completion, `Combat/Battle.as` calls `BattleSystem.finishMission`. Its success handler updates character XP and level and passes result data to `main.battleRewards()`. Replace mission availability, entry, completion and rewards with local functions and persistence. Detailed enemy and pet decision rules, exact formulas and historical SNS equivalence remain open.
+For ordinary mission completion, `Combat/Battle.as` calls `BattleSystem.finishMission`. Its success handler updates character XP and level and passes result data to `main.battleRewards()`. The offline stage uses the bundled level-one mission and passes the selected local character into the existing battle model. Mission entry and reward persistence run locally. Other missions still need local entry, availability and reward handling. Detailed enemy and pet decision rules, exact formulas and historical SNS equivalence remain open.
 
 ## Asset resolution and online features
 
@@ -34,3 +34,9 @@ For ordinary mission completion, `Combat/Battle.as` calls `BattleSystem.finishMi
 | `Managers/LoginManager.as` and `main.as` | Open browser destinations for online account help, links and updates. | Remove online navigation from the offline flow. |
 
 The table covers traced startup and gameplay paths from the main SWF. Full call-site coverage still requires following dynamic AMF dispatch, inspecting externally loaded SWFs, and checking which feature paths execute at runtime.
+
+## External panel audit
+
+FFDec exported ActionScript from the 72 files in `swfpanels/`. The export produced 31 classes. A source scan of those classes found no direct AMF calls, URL requests, browser navigation or sockets. The panel wrappers in the main SWF handle dispatch and remain the primary review surface before each panel is enabled. Other asset directories and runtime-generated destinations still need review.
+
+For the Academy Student onboarding requirement, the main and panel exports did not identify a dedicated tutorial. The bundled catalog contains the level-one mission `msn_1` with an academy briefing, battle background and enemy. It is the entry point for testing the existing combat client.

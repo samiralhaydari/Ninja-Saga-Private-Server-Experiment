@@ -39,10 +39,18 @@
          {
             throw new Error("Character HUD did not attach.");
          }
-         if(hud.frame.txt_name.text.indexOf("AIR Smoke") < 0 || hud.frame.txt_hp.text == "NaN / NaN" ||
-            hud.txt_gold.text != "1000")
+         if(hud.frame.txt_name.text.indexOf("AIR Smoke") < 0 || hud.frame.txt_hp.text == "NaN / NaN")
          {
-            throw new Error("HUD did not display the saved character and starter stats.");
+            throw new Error("HUD did not display the saved character and stats.");
+         }
+         if(hud.txt_gold.text == "1020" && hud.frame.txt_lvl.text == "2")
+         {
+            this.startupTrace("Reloaded battle gold and level in the HUD");
+            return;
+         }
+         if(hud.txt_gold.text != "1000" || hud.frame.txt_lvl.text != "1")
+         {
+            throw new Error("HUD did not display the expected starter state.");
          }
          this.startupTrace("Saved character loaded into village and HUD");
          village.btn_MissionRoom.dispatchEvent(click);
