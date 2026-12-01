@@ -105,6 +105,11 @@ def prepare_battle(source):
         '         this.btn_UI_Gear.enabled = false;',
         1,
     )
+    source = source.replace(
+        '         this.eventHandler.addListener(this["btnOption"],MouseEvent.CLICK,this.openSettings);',
+        '         this["btnOption"].enabled = false;',
+        1,
+    )
     return replace_block(
         source,
         "      private function endBattleAndCallAmf",
@@ -144,3 +149,59 @@ def prepare_battle(source):
 
 """,
     )
+
+
+def prepare_character_model(source):
+    start = source.index('         if(BattleManager.BATTLE_VARS.BATTLE_MODE == BattleVars.SHADOWWAR_MATCH)')
+    end = source.index("      public function handleCharacterData", start)
+    original = source[start:end]
+    if 'CharacterService.getInfo' not in original:
+        raise ValueError("Unexpected stock source for battle character initialization.")
+    return source[:start] + """         if(this.player_team != "player" || this.player_number != 0 || this.character_id != int(Character.char_id))
+         {
+            throw new Error("Only the selected local character can enter this battle.");
+         }
+         this.handleCharacterData({
+            character_data: {
+               character_id: Character.char_id,
+               character_name: Character.character_name,
+               character_level: int(Character.character_lvl),
+               character_rank: int(Character.character_rank),
+               character_xp: int(Character.character_xp),
+               character_element_1: int(Character.character_element_1),
+               character_element_2: int(Character.character_element_2),
+               character_element_3: int(Character.character_element_3),
+               character_talent_1: Character.character_talent_1,
+               character_talent_2: Character.character_talent_2,
+               character_talent_3: Character.character_talent_3,
+               character_class: Character.character_class
+            },
+            character_points: {
+               atrrib_wind: Character.atrrib_wind,
+               atrrib_fire: Character.atrrib_fire,
+               atrrib_lightning: Character.atrrib_lightning,
+               atrrib_water: Character.atrrib_water,
+               atrrib_earth: Character.atrrib_earth
+            },
+            character_sets: {
+               weapon: Character.character_weapon,
+               back_item: Character.character_back_item,
+               accessory: Character.character_accessory,
+               clothing: Character.character_set,
+               hairstyle: Character.character_hair,
+               face: Character.character_face,
+               hair_color: Character.character_color_hair,
+               skin_color: Character.character_color_skin,
+               skills: Character.character_equipped_skills,
+               senjutsu_skills: Character.character_equipped_senjutsu_skills,
+               anims: Character.equipped_animations
+            },
+            character_inventory: {
+               char_talent_skills: Character.character_talent_skills,
+               char_senjutsu_skills: Character.character_senjutsu_skills
+            },
+            pet_data: {}
+         });
+      }
+
+""" + source[end:]

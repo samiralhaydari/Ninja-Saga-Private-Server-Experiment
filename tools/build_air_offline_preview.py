@@ -13,7 +13,12 @@ from air.local_bootstrap import (
     prepare_offline_amf,
 )
 
-from air.local_mission import prepare_battle, prepare_mission_room, prepare_village
+from air.local_mission import (
+    prepare_battle,
+    prepare_character_model,
+    prepare_mission_room,
+    prepare_village,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = ROOT / "Custom Client" / "NS Custom Client V1"
@@ -159,6 +164,7 @@ def build(jar, output, smoke_characters=False):
         "Panels.Village": (Path("Panels/Village.as"), prepare_village),
         "id.ninjasage.features.MissionRoom": (Path("id/ninjasage/features/MissionRoom.as"), prepare_mission_room),
         "Combat.Battle": (Path("Combat/Battle.as"), prepare_battle),
+        "Combat.CharacterModel": (Path("Combat/CharacterModel.as"), prepare_character_model),
         "Panels.CharacterSelect": (Path("Panels/CharacterSelect.as"), prepare_character_select),
         "Panels.CharacterCreate": (Path("Panels/CharacterCreate.as"), prepare_character_create),
         "amf.amfConnect": (Path("amf/amfConnect.as"), prepare_offline_amf),
