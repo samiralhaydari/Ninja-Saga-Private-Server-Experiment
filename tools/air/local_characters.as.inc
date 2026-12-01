@@ -81,10 +81,16 @@
             character_gold: 1000,
             character_tp: 0,
             character_prestige: 0,
+            attributePoints: 1,
             hairNumber: hair,
             hairColor: color
          });
 
+         writeLocalCharacters(characters);
+      }
+
+      private static function writeLocalCharacters(characters:Array) : void
+      {
          var payload:String = JSON.stringify({version: 1, characters: characters});
          var target:File = saveFile();
          var pending:File = File.applicationStorageDirectory.resolvePath("offline-characters-v1.pending");
@@ -109,6 +115,36 @@
                pending.deleteFile();
             }
          }
+      }
+
+      public static function recordLocalBattle(xp:int, gold:int) : Boolean
+      {
+         var characters:Array = localCharacters();
+         var saved:Object = characters[Character.selected_char];
+         if(saved == null || saved.char_id != Character.char_id)
+         {
+            throw new Error("The active character could not be saved.");
+         }
+         var startLevel:int = int(saved.character_level);
+         var previousLevel:int = startLevel;
+         var remainingXp:int = int(saved.character_xp) + xp;
+         var stats:StatManager = new StatManager();
+         var needed:int = stats.calculate_xp(startLevel);
+         while(startLevel < 20 && needed > 0 && remainingXp >= needed)
+         {
+            remainingXp -= needed;
+            startLevel++;
+            needed = stats.calculate_xp(startLevel);
+         }
+         saved.character_level = startLevel;
+         saved.character_xp = startLevel < 20 ? remainingXp : 0;
+         saved.character_gold = int(saved.character_gold) + gold;
+         saved.attributePoints = int(saved.hasOwnProperty("attributePoints") ? saved.attributePoints : 1) + startLevel - previousLevel;
+         writeLocalCharacters(characters);
+         Character.character_xp = saved.character_xp;
+         Character.character_lvl = saved.character_level;
+         Character.atrrib_free = saved.attributePoints;
+         return startLevel > previousLevel;
       }
 
       private function enterLocalVillage(character:Object) : void
@@ -147,7 +183,7 @@
          Character.atrrib_lightning = 0;
          Character.atrrib_water = 0;
          Character.atrrib_earth = 0;
-         Character.atrrib_free = 1;
+         Character.atrrib_free = character.hasOwnProperty("attributePoints") ? character.attributePoints : 1;
          Character.character_pet = "";
          Character.character_recruit_ids = [];
          Character.welcome_status = 1;
@@ -156,11 +192,8 @@
          Character.crew_season_number = "";
          Character.sw_season_number = "";
 
-         var village:* = this.main.loadPanel("Panels.Village",true);
+         this.main.loadPanel("Panels.Village");
          var hud:* = this.main.loadPanel("Panels.HUD",true);
-         village.mouseChildren = false;
-         village.mouseEnabled = false;
-         village.tabChildren = false;
          hud.mouseChildren = false;
          hud.mouseEnabled = false;
          hud.tabChildren = false;

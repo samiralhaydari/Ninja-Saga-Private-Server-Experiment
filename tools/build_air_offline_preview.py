@@ -13,6 +13,8 @@ from air.local_bootstrap import (
     prepare_offline_amf,
 )
 
+from air.local_mission import prepare_battle, prepare_mission_room, prepare_village
+
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = ROOT / "Custom Client" / "NS Custom Client V1"
 GAME_DATA = ROOT / "Database" / "Laragon" / "ninjasage" / "public" / "game_data"
@@ -79,7 +81,7 @@ def prepare_app_manager(source, smoke_characters=False):
         startup += "\n         setTimeout(this.smokeCharacters,500);"
         smoke = (ROOT / "tools/air/smoke_characters.as.inc").read_text(encoding="utf-8")
         source = replace_once(source, "   import flash.utils.setTimeout;", (
-            "   import flash.events.MouseEvent;\n   import flash.utils.setTimeout;"
+            "   import Popups.MissionReward;\n   import flash.events.MouseEvent;\n   import flash.utils.setTimeout;"
         ))
     source = replace_once(source, 'this.main.loadPanel("Managers.LoginManager");', startup)
     source = replace_once(
@@ -154,6 +156,9 @@ def build(jar, output, smoke_characters=False):
     output.parent.mkdir(parents=True, exist_ok=True)
 
     classes = {
+        "Panels.Village": (Path("Panels/Village.as"), prepare_village),
+        "id.ninjasage.features.MissionRoom": (Path("id/ninjasage/features/MissionRoom.as"), prepare_mission_room),
+        "Combat.Battle": (Path("Combat/Battle.as"), prepare_battle),
         "Panels.CharacterSelect": (Path("Panels/CharacterSelect.as"), prepare_character_select),
         "Panels.CharacterCreate": (Path("Panels/CharacterCreate.as"), prepare_character_create),
         "amf.amfConnect": (Path("amf/amfConnect.as"), prepare_offline_amf),

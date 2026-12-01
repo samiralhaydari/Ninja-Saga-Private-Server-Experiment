@@ -45,6 +45,8 @@
             throw new Error("HUD did not display the saved character and starter stats.");
          }
          this.startupTrace("Saved character loaded into village and HUD");
+         village.btn_MissionRoom.dispatchEvent(click);
+         setTimeout(this.smokeMissionRoom,250,0);
       }
 
       private function smokeCreate() : void
@@ -62,4 +64,78 @@
             throw new Error("Created character did not return in slot 0.");
          }
          this.startupTrace("Created character stored and shown in slot 0");
+      }
+
+
+      private function smokeMissionRoom(attempt:int) : void
+      {
+         var panel:* = this.main.extClassLoaded;
+         if(panel == null || panel.panelMC.stage == null)
+         {
+            if(attempt == 40)
+            {
+               throw new Error("The bundled Mission Room did not attach.");
+            }
+            setTimeout(this.smokeMissionRoom,250,attempt + 1);
+            return;
+         }
+         panel.panelMC.missionPanel.menu1.btnGrade_c.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+         this.startupTrace("Opened Grade C in the existing Mission Room");
+         setTimeout(this.smokeAcceptMission,250,0);
+      }
+
+      private function smokeAcceptMission(attempt:int) : void
+      {
+         var menu:* = this.main.extClassLoaded.panelMC.missionPanel;
+         if(!menu.missionListMc || !menu.missionListMc.btnMission_0.missionData)
+         {
+            if(attempt == 40)
+            {
+               throw new Error("The starter mission did not appear.");
+            }
+            setTimeout(this.smokeAcceptMission,250,attempt + 1);
+            return;
+         }
+         menu.missionListMc.btnMission_0.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+         menu.detailMc.btnAccept.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+         if(this.main.combat == null || this.main.combat.stage == null)
+         {
+            throw new Error("The stock combat screen did not attach.");
+         }
+         this.startupTrace("Attached the stock mission battle");
+         setTimeout(this.smokeFight,250,0,false);
+      }
+
+      private function smokeFight(attempt:int, attacked:Boolean) : void
+      {
+         var battle:* = this.main.combat;
+         if(battle != null && battle.getTotalDamageDoneToEnemies() > 0 && !attacked)
+         {
+            this.startupTrace("Applied damage through the stock battle controls");
+            attacked = true;
+         }
+         for(var index:int = 0; index < this.main.loader.numChildren; index++)
+         {
+            var result:* = this.main.loader.getChildAt(index);
+            if(result is MissionReward)
+            {
+               if(!attacked || result.txt_gold.text != "20" || result.txt_xp.text != "20")
+               {
+                  throw new Error("The starter battle did not award its catalog rewards.");
+               }
+               this.startupTrace("Starter battle victory and reward shown");
+               return;
+            }
+         }
+         if(attempt == 300)
+         {
+            throw new Error("The starter battle did not resolve.");
+         }
+         if(battle != null && battle.actionBar.visible && battle.attacker_model != null &&
+            battle.attacker_model.isCharacter() && battle.attacker_model.getPlayerTeam() == "player" &&
+            battle.actionBar.btnAttack.enabled)
+         {
+            battle.actionBar.btnAttack.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+         }
+         setTimeout(this.smokeFight,250,attempt + 1,attacked);
       }

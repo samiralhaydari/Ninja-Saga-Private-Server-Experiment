@@ -12,6 +12,7 @@ def replace_block(source, start, end, replacement):
 
 
 def prepare_character_select(source):
+    source = source.replace("   import Managers.OutfitManager;", "   import Managers.OutfitManager;\n   import Managers.StatManager;", 1)
     source = source.replace(
         "   import flash.events.MouseEvent;",
         """   import flash.events.MouseEvent;

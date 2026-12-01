@@ -1,7 +1,7 @@
-name: Graphical AIR offline character check
+name: Graphical AIR offline gameplay check
 on:
   push:
-    branches: [air-offline-client]
+    branches: [air-offline-client, air-offline-starter-mission]
 
 permissions:
   contents: read
@@ -26,7 +26,7 @@ jobs:
           Expand-Archive $archive $tools
           python tools/build_air_offline_preview.py --ffdec "$tools/ffdec.jar" --output $client --smoke-characters
           if ($LASTEXITCODE -ne 0) { throw 'AIR staging failed.' }
-      - name: Create and reload a character with network blocked
+      - name: Test character relaunch and starter battle with network blocked
         shell: pwsh
         run: |
           $client = Join-Path $env:RUNNER_TEMP ninja-air
@@ -43,8 +43,8 @@ jobs:
               if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'Firewall block is inactive.' }
             }
             if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled -ne 'True' }) { throw 'Firewall must be enabled.' }
-            function Wait-ForTrace([string] $expected) {
-              for ($attempt = 0; $attempt -lt 60; $attempt++) {
+            function Wait-ForTrace([string] $expected, [int] $attempts = 60) {
+              for ($attempt = 0; $attempt -lt $attempts; $attempt++) {
                 Start-Sleep -Milliseconds 500
                 $game.Refresh()
                 if ($game.HasExited) { throw "AIR exited before $expected. Exit code: $($game.ExitCode)." }
@@ -68,9 +68,14 @@ jobs:
 
             $game = Start-Process -FilePath $launcher -WorkingDirectory $client -PassThru
             Wait-ForTrace 'Saved character loaded into village and HUD'
+            Wait-ForTrace 'Starter battle victory and reward shown' 200
+            $character = (Get-Content -LiteralPath $save.FullName -Raw | ConvertFrom-Json).characters[0]
+            if ($character.character_gold -ne 1020 -or $character.character_level -ne 2 -or $character.character_xp -ne 5) {
+              throw 'The starter battle reward did not persist.'
+            }
             $logs = Get-ChildItem $storage -Filter 'offline-startup.log' -File -Recurse -ErrorAction SilentlyContinue
             if ($logs | Select-String -SimpleMatch 'Uncaught:', 'Task error:') { throw 'AIR reported an error during the smoke test.' }
-            Write-Host 'Created a character, relaunched AIR and opened the original village and HUD with firewall blocks active.'
+            Write-Host 'Created a character, relaunched AIR, won the starter mission, and verified the saved reward with firewall blocks active.'
           } finally {
             Get-ChildItem $storage -Filter 'offline-startup.log' -File -Recurse -ErrorAction SilentlyContinue |
               ForEach-Object { Get-Content -LiteralPath $_.FullName }
