@@ -78,7 +78,6 @@ def prepare_app_manager(source, smoke_characters=False):
     if smoke_characters:
         startup += "\n         setTimeout(this.smokeCharacters,500);"
         smoke = (ROOT / "tools/air/smoke_characters.as.inc").read_text(encoding="utf-8")
-        source = replace_once(source, "      private function clearTaskListener", smoke + "      private function clearTaskListener")
         source = replace_once(source, "   import flash.utils.setTimeout;", (
             "   import flash.events.MouseEvent;\n   import flash.utils.setTimeout;"
         ))
@@ -101,8 +100,9 @@ def prepare_app_manager(source, smoke_characters=False):
         '\n         this.splashScreen.status("Local startup failed.");'
         "\n      }\n      \n      private function clearTaskListener",
     )
+    methods = TRACE_METHODS + (smoke if smoke_characters else "")
     return replace_once(
-        source, "      private function clearTaskListener", TRACE_METHODS + "      private function clearTaskListener"
+        source, "      private function clearTaskListener", methods + "      private function clearTaskListener"
     )
 
 
