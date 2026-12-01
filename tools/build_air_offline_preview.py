@@ -7,6 +7,12 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
+from air.local_bootstrap import (
+    prepare_character_create,
+    prepare_character_select,
+    prepare_offline_amf,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = ROOT / "Custom Client" / "NS Custom Client V1"
 GAME_DATA = ROOT / "Database" / "Laragon" / "ninjasage" / "public" / "game_data"
@@ -22,22 +28,13 @@ STOCK_TASKS = (
     "true ? new StorageDeleteTask() : null"
 )
 LOCAL_TASKS = "new InitTask(this.main,this.stage),new StorageLoader()"
-PREVIEW = """this.startupTrace("Attaching the village");
-         Character.clan_season_number = "";
-         Character.crew_season_number = "";
-         Character.sw_season_number = "";
-         var village:* = this.main.loadPanel("Panels.Village",true);
-         if(village.stage == null || village.numChildren == 0 || village.width <= 0 || village.height <= 0)
+STARTUP = """this.main.loadPanel("Panels.CharacterSelect");
+         var selection:* = this.main.loader.getChildByName("Panels.CharacterSelect");
+         if(selection == null || selection.stage == null || selection.width <= 0 || selection.height <= 0)
          {
-            throw new Error("Village display objects were not attached.");
+            throw new Error("Character selection was not attached.");
          }
-         village.mouseChildren = false;
-         village.mouseEnabled = false;
-         village.tabChildren = false;
-         var ready:FileStream = new FileStream();
-         ready.open(File.applicationStorageDirectory.resolvePath("offline-village-ready.txt"),FileMode.WRITE);
-         ready.writeUTFBytes("Local catalogs loaded. Village attached.");
-         ready.close();"""
+         this.startupTrace("Character selection attached");"""
 TRACE_METHODS = """      private function startupTrace(message:String) : void
       {
          try
@@ -71,16 +68,21 @@ def replace_once(source, before, after):
     return source.replace(before, after, 1)
 
 
-def prepare_app_manager(source):
-    source = replace_once(source, "import Storage.StorageLoader;", (
-        "import Storage.StorageLoader;\n   import Storage.Character;"
-    ))
+def prepare_app_manager(source, smoke_characters=False):
     source = replace_once(source, "import flash.utils.setTimeout;", (
         "import flash.utils.setTimeout;\n   import flash.filesystem.File;"
         "\n   import flash.filesystem.FileMode;\n   import flash.filesystem.FileStream;"
     ))
     source = replace_once(source, STOCK_TASKS, LOCAL_TASKS)
-    source = replace_once(source, 'this.main.loadPanel("Managers.LoginManager");', PREVIEW)
+    startup = STARTUP
+    if smoke_characters:
+        startup += "\n         setTimeout(this.smokeCharacters,500);"
+        smoke = (ROOT / "tools/air/smoke_characters.as.inc").read_text(encoding="utf-8")
+        source = replace_once(source, "      private function clearTaskListener", smoke + "      private function clearTaskListener")
+        source = replace_once(source, "   import flash.utils.setTimeout;", (
+            "   import flash.events.MouseEvent;\n   import flash.utils.setTimeout;"
+        ))
+    source = replace_once(source, 'this.main.loadPanel("Managers.LoginManager");', startup)
     source = replace_once(
         source, "this.splashScreen = new SplashScreen();",
         'this.startupTrace("Local AIR startup");\n'
@@ -143,7 +145,7 @@ def run_ffdec(jar, directory, *args):
         raise RuntimeError(result.stdout + result.stderr)
 
 
-def build(jar, output):
+def build(jar, output, smoke_characters=False):
     stock = CLIENT / "NinjaSage.swf"
     if hashlib.sha256(stock.read_bytes()).hexdigest() != MAIN_SHA256:
         raise ValueError("The source client does not match the inspected NinjaSage.swf.")
@@ -152,7 +154,13 @@ def build(jar, output):
     output.parent.mkdir(parents=True, exist_ok=True)
 
     classes = {
-        "Managers.AppManager": (Path("Managers/AppManager.as"), prepare_app_manager),
+        "Panels.CharacterSelect": (Path("Panels/CharacterSelect.as"), prepare_character_select),
+        "Panels.CharacterCreate": (Path("Panels/CharacterCreate.as"), prepare_character_create),
+        "amf.amfConnect": (Path("amf/amfConnect.as"), prepare_offline_amf),
+        "Managers.AppManager": (
+            Path("Managers/AppManager.as"),
+            lambda source: prepare_app_manager(source, smoke_characters),
+        ),
         "Storage.StorageLoader": (Path("Storage/StorageLoader.as"), prepare_storage_loader),
         "id.ninjasage.Util": (Path("id/ninjasage/Util.as"), prepare_asset_resolver),
     }
@@ -173,9 +181,15 @@ def build(jar, output):
         storage = (checked / "Storage" / "StorageLoader.as").read_text(encoding="utf-8")
         util = (checked / "id" / "ninjasage" / "Util.as").read_text(encoding="utf-8")
         for source, required, excluded in (
-            (app, "offline-village-ready.txt", (
+            (app, "Character selection attached", (
                 '"Managers.LoginManager"', "new VersionCheckTask", "new ColorCheckTask", "new ImageDownloadTask",
             )),
+            ((checked / "Panels/CharacterSelect.as").read_text(encoding="utf-8"),
+             "offline-characters-v1.json", ("SystemLogin.get",)),
+            ((checked / "Panels/CharacterCreate.as").read_text(encoding="utf-8"),
+             "addLocalCharacter(", ("CharacterService.characterRegister",)),
+            ((checked / "amf/amfConnect.as").read_text(encoding="utf-8"),
+             "This feature requires an online service.", ("NetConnection",)),
             (storage, '"game_data/"', ("Analytics.libraries", "https://ninjasage.test/")),
             (util, "Expected a relative application asset path.", ("StoreAsset.download(",)),
         ):
@@ -196,8 +210,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ffdec", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--smoke-characters", action="store_true", help="Enable synthetic clicks for a disposable Windows CI account")
     options = parser.parse_args()
-    build(options.ffdec.resolve(), options.output.resolve())
+    build(options.ffdec.resolve(), options.output.resolve(), options.smoke_characters)
     print(f"Staged graphical AIR startup preview at {options.output}")
 
 

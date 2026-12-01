@@ -1,4 +1,4 @@
-name: Graphical AIR startup check
+name: Graphical AIR offline character check
 on:
   push:
     branches: [air-offline-client]
@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 jobs:
-  village-startup:
+  character-relaunch:
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
@@ -24,16 +24,14 @@ jobs:
           $expected = '91ca988d223ba111e0c73b70b2c4929e1d042083cae9c5be13bf605c5f5c2615'
           if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'FFDec digest mismatch.' }
           Expand-Archive $archive $tools
-          python tools/build_air_offline_preview.py --ffdec "$tools/ffdec.jar" --output $client
+          python tools/build_air_offline_preview.py --ffdec "$tools/ffdec.jar" --output $client --smoke-characters
           if ($LASTEXITCODE -ne 0) { throw 'AIR staging failed.' }
-      - name: Verify village startup with network blocked
+      - name: Create and reload a character with network blocked
         shell: pwsh
         run: |
           $client = Join-Path $env:RUNNER_TEMP ninja-air
           $launcher = Join-Path $client NSCUSTOM.exe
-          $markerName = 'offline-village-ready.txt'
           $storage = @($env:APPDATA, $env:LOCALAPPDATA) | ForEach-Object { Join-Path $_ 'id.ninjasage' }
-          $markers = $storage | ForEach-Object { Join-Path $_ "Local Store/$markerName" }
           $rules = @()
           $game = $null
           try {
@@ -45,21 +43,33 @@ jobs:
               if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'Firewall block is inactive.' }
             }
             if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled -ne 'True' }) { throw 'Firewall must be enabled.' }
-            $game = Start-Process -FilePath $launcher -WorkingDirectory $client -PassThru
-            for ($attempt = 0; $attempt -lt 48; $attempt++) {
-              Start-Sleep -Milliseconds 500
-              $game.Refresh()
-              $marker = $markers | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-              if ($marker) {
-                if ((Get-Content -LiteralPath $marker -Raw) -ne 'Local catalogs loaded. Village attached.') { throw 'Unexpected readiness marker.' }
-                if ($game.HasExited) { throw 'AIR exited after loading the village.' }
-                Write-Host 'Existing AIR village attached after loading local catalogs with firewall blocks active.'
-                exit 0
+            function Wait-ForTrace([string] $expected) {
+              for ($attempt = 0; $attempt -lt 60; $attempt++) {
+                Start-Sleep -Milliseconds 500
+                $game.Refresh()
+                if ($game.HasExited) { throw "AIR exited before $expected. Exit code: $($game.ExitCode)." }
+                $logs = Get-ChildItem $storage -Filter 'offline-startup.log' -File -Recurse -ErrorAction SilentlyContinue
+                if ($logs | Select-String -SimpleMatch $expected) { return }
               }
-              if ($game.HasExited) { throw "AIR exited with code $($game.ExitCode) before village startup." }
-              if ($attempt -eq 12) { Write-Host "AIR process window title: $($game.MainWindowTitle)" }
+              throw "Missing AIR trace: $expected. Window: $($game.MainWindowTitle)"
             }
-            throw "Village readiness marker missing. AIR window title: $($game.MainWindowTitle)"
+            $game = Start-Process -FilePath $launcher -WorkingDirectory $client -PassThru
+            Wait-ForTrace 'Created character stored and shown in slot 0'
+            $save = Get-ChildItem $storage -Filter 'offline-characters-v1.json' -File -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -First 1
+            if (!$save) { throw 'Local save missing after creation.' }
+            $character = (Get-Content -LiteralPath $save.FullName -Raw | ConvertFrom-Json).characters[0]
+            if ($character.character_name -ne 'AIR Smoke' -or $character.character_level -ne 1 -or $character.hairNumber -ne 1) {
+              throw 'Unexpected character save.'
+            }
+            Stop-Process -Id $game.Id
+            $game.WaitForExit()
+
+            $game = Start-Process -FilePath $launcher -WorkingDirectory $client -PassThru
+            Wait-ForTrace 'Saved character loaded into village and HUD'
+            $logs = Get-ChildItem $storage -Filter 'offline-startup.log' -File -Recurse -ErrorAction SilentlyContinue
+            if ($logs | Select-String -SimpleMatch 'Uncaught:', 'Task error:') { throw 'AIR reported an error during the smoke test.' }
+            Write-Host 'Created a character, relaunched AIR and opened the original village and HUD with firewall blocks active.'
           } finally {
             Get-ChildItem $storage -Filter 'offline-startup.log' -File -Recurse -ErrorAction SilentlyContinue |
               ForEach-Object { Get-Content -LiteralPath $_.FullName }

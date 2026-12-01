@@ -1,11 +1,15 @@
-# Graphical AIR startup
+# Ninja Sage AIR offline preview
 
-This branch starts from the fork's existing Windows AIR client. Its build script stages a separate copy, edits the startup in the existing SWF, and adds the 15 original local BIN catalogs. Runtime art and the village come directly from that client.
+The build stages the existing AIR client from the fork. It applies local startup and save handling to the main SWF and copies the bundled catalogs into the staged client. The checkout's original files stay intact.
 
-```text
-python tools/build_air_offline_preview.py --ffdec <path-to-ffdec.jar> --output <new-folder>
+Use Python 3, Java, and FFDec 26.6.0.
+
+```powershell
+python tools/build_air_offline_preview.py --ffdec C:/tools/ffdec/ffdec.jar --output C:/games/ninja-offline
 ```
 
-Use JPEXS FFDec 26.6.0. The script validates the pinned client hash and checks the edited methods by decompiling the result. The Windows workflow checks launch with inbound and outbound blocks on the captive launcher, and requires the readiness marker emitted after local data loading and village placement.
+Open `NSCUSTOM.exe` in the output folder on Windows. The client starts on its existing character selection screen. Use an empty slot to create a character, then select it to open the village and character HUD. This build uses one device save with up to six characters. Village actions and gameplay are pending.
 
-This is a startup-only preview. Village interaction is disabled. Offline character creation, saves, and gameplay still need to be connected to the AIR client.
+The save is `offline-characters-v1.json` in the AIR application storage directory, usually `%APPDATA%/id.ninjasage/Local Store`. Startup errors appear in `offline-startup.log` in the same directory.
+
+The GitHub Windows check stages a disposable copy with synthetic button clicks. It checks character creation and local asset loading, then starts a second process to check that the saved character appears on the selection screen and loads into the village with the launcher blocked by Windows Firewall.
