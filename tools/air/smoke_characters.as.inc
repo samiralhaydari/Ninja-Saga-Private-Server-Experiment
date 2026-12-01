@@ -121,7 +121,9 @@
             {
                if(!attacked || result.txt_gold.text != "20" || result.txt_xp.text != "20")
                {
-                  throw new Error("The starter battle did not award its catalog rewards.");
+                  throw new Error("Starter battle result '" + result.battleStatus.text +
+                     "', gold=" + result.txt_gold.text + ", XP=" + result.txt_xp.text +
+                     ", damage=" + battle.getTotalDamageDoneToEnemies() + ", save error=" + battle.localRewardError);
                }
                this.startupTrace("Starter battle victory and reward shown");
                return;
@@ -135,7 +137,15 @@
             battle.attacker_model.isCharacter() && battle.attacker_model.getPlayerTeam() == "player" &&
             battle.actionBar.btnAttack.enabled)
          {
-            battle.actionBar.btnAttack.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+            var skill:* = battle.actionBar.skill_0;
+            if(skill.enabled && battle.attacker_model.health_manager.getCurrentCP() >= 30)
+            {
+               skill.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+            }
+            if(battle.actionBar.visible)
+            {
+               battle.actionBar.btnAttack.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+            }
          }
          setTimeout(this.smokeFight,250,attempt + 1,attacked);
       }

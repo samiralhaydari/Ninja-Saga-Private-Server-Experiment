@@ -92,7 +92,7 @@ def prepare_battle(source):
     source = source.replace("   import Storage.Character;", "   import Storage.Character;\n   import Panels.CharacterSelect;\n   import Storage.MissionLibrary;", 1)
     source = source.replace(
         "      public function Battle(param1:*)",
-        "      private var localResultShown:Boolean = false;\n\n      public function Battle(param1:*)",
+        "      private var localResultShown:Boolean = false;\n      public var localRewardError:String;\n\n      public function Battle(param1:*)",
         1,
     )
     source = source.replace(
@@ -133,6 +133,7 @@ def prepare_battle(source):
             }}
             catch(error:Error)
             {{
+               this.localRewardError = error.message;
                this._main.battleRewards("0","0",[],false);
                this._main.giveMessage(error.message);
                this.resetGameModes();
