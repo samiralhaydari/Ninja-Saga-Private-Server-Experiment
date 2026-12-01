@@ -128,6 +128,11 @@
          Character.character_equipped_skills = Character.character_skill_set;
          Character.character_skills = Character.character_skill_set;
          Character.character_equipped_senjutsu_skills = "";
+         Character.character_talent_skills = "";
+         Character.character_senjutsu_skills = "";
+         Character.character_materials = "";
+         Character.character_essentials = "";
+         Character.character_consumables = "";
          Character.character_weapons = "wpn_01:1";
          Character.character_back_items = "back_01:1";
          Character.character_accessories = "accessory_01:1";
@@ -137,6 +142,11 @@
             dodge: "ani_1", standby: "ani_5", win: "ani_7", dead: "ani_3",
             charge: "ani_9", hit: "ani_10", run: "ani_11"
          };
+         Character.atrrib_wind = 0;
+         Character.atrrib_fire = 0;
+         Character.atrrib_lightning = 0;
+         Character.atrrib_water = 0;
+         Character.atrrib_earth = 0;
          Character.atrrib_free = 1;
          Character.character_pet = "";
          Character.character_recruit_ids = [];

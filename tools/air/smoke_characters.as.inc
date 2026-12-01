@@ -27,14 +27,22 @@
          {
             throw new Error("Selected character is not playable.");
          }
+         this.startupTrace("Play clicked for saved character");
          select.btn_play.dispatchEvent(click);
          var village:* = this.main.loader.getChildByName("Panels.Village");
          var hud:* = this.main.loader.getChildByName("Panels.HUD");
-         if(village == null || village.stage == null || village.width <= 0 || village.height <= 0 ||
-            hud == null || hud.stage == null || hud.width <= 0 || hud.height <= 0 ||
-            hud.frame.txt_name.text.indexOf("AIR Smoke") < 0)
+         if(village == null || village.stage == null || village.width <= 0 || village.height <= 0)
          {
-            throw new Error("Village or character HUD did not attach.");
+            throw new Error("Village did not attach.");
+         }
+         if(hud == null || hud.stage == null || hud.width <= 0 || hud.height <= 0)
+         {
+            throw new Error("Character HUD did not attach.");
+         }
+         if(hud.frame.txt_name.text.indexOf("AIR Smoke") < 0 || hud.frame.txt_hp.text == "NaN / NaN" ||
+            hud.txt_gold.text != "1000")
+         {
+            throw new Error("HUD did not display the saved character and starter stats.");
          }
          this.startupTrace("Saved character loaded into village and HUD");
       }
