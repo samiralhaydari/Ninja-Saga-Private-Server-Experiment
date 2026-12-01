@@ -49,6 +49,7 @@ jobs:
                 $game.Refresh()
                 if ($game.HasExited) { throw "AIR exited before $expected. Exit code: $($game.ExitCode)." }
                 $logs = Get-ChildItem $storage -Filter 'offline-startup.log' -File -Recurse -ErrorAction SilentlyContinue
+                if ($logs | Select-String -SimpleMatch 'Uncaught:', 'Task error:') { throw 'AIR reported an error during the smoke test.' }
                 if ($logs | Select-String -SimpleMatch $expected) { return }
               }
               throw "Missing AIR trace: $expected. Window: $($game.MainWindowTitle)"

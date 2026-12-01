@@ -141,6 +141,7 @@
          Character.character_pet = "";
          Character.character_recruit_ids = [];
          Character.welcome_status = 1;
+         Character.hide_event = [];
          Character.clan_season_number = "";
          Character.crew_season_number = "";
          Character.sw_season_number = "";
